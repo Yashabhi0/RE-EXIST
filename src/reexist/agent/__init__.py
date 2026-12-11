@@ -4,5 +4,46 @@ Coordinates investigation planning, tool selection, budget enforcement,
 and cross-lifecycle reasoning across BEFORELIFE and AFTERLIFE strategies.
 
 Owner: Shared (orchestration lead: Developer B).
-Status: Foundation stub (implementation scheduled in Phase P04).
+Status: Provider configuration and factory implemented (B11.01). Agent runtime,
+reasoning stages, and foundation routing are scheduled for B11.02+.
 """
+
+from reexist.agent.config import (
+    DEFAULT_GROQ_BASE_URL,
+    DEFAULT_OLLAMA_BASE_URL,
+    DEFAULT_TEST_MODEL_NAME,
+    ModelProviderConfig,
+    ModelProviderKind,
+)
+from reexist.agent.exceptions import (
+    AgentProviderError,
+    MissingProviderCredentialError,
+    UnsupportedModelProviderError,
+)
+from reexist.agent.providers import (
+    BaseModelProvider,
+    GroqModelProvider,
+    MockModelProvider,
+    ModelProvider,
+    OllamaModelProvider,
+    OpenAICompatibleModelProvider,
+    create_model_provider,
+)
+
+__all__ = [
+    "DEFAULT_GROQ_BASE_URL",
+    "DEFAULT_OLLAMA_BASE_URL",
+    "DEFAULT_TEST_MODEL_NAME",
+    "AgentProviderError",
+    "BaseModelProvider",
+    "GroqModelProvider",
+    "MissingProviderCredentialError",
+    "MockModelProvider",
+    "ModelProvider",
+    "ModelProviderConfig",
+    "ModelProviderKind",
+    "OllamaModelProvider",
+    "OpenAICompatibleModelProvider",
+    "UnsupportedModelProviderError",
+    "create_model_provider",
+]

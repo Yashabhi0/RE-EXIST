@@ -15,7 +15,7 @@ dependencies = [
     "trafilatura>=1.8.0",
 ]
 # Proposed runtime dependencies (deferred until corresponding phases):
-# - pydantic-ai (single-agent orchestration)
+# - pydantic-ai-slim (single-agent orchestration; provider extras only, B11.02)
 # - typer (CLI framework)
 # - rich (terminal formatting and dossiers)
 # - trafilatura (web content extraction)

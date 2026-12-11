@@ -38,6 +38,7 @@ InvestigationResult ──► Dossiers (reexist.dossiers) & SQLite Memory (reexi
 - `src/reexist/intelligence/`: Read-only clients for GitHub REST, PyPI JSON, deps.dev v3, OSV v1, and optional GitHub.com GraphQL Discussions. [GitHub interfaces](GITHUB_INTELLIGENCE.md)
 - `src/reexist/afterlife/`: Complete standalone AFTERLIFE investigation engine (`discovery`, `dormancy`, `history`, `demand`, `archaeology`, `dependencies`, `licensing`, `recovery`, `investigation` pipeline, and `AfterlifeToolset`).
 - `src/reexist/memory/`: Versioned local SQLite persistence (`investigations`, `evidence_records`, `provider_cache`, `feedback`).
+- `src/reexist/agent/`: Shared agent provider configuration and factory (B11.01). `ModelProviderConfig` and `create_model_provider()` describe Ollama, Groq, OpenAI-compatible, and offline test providers as inert descriptors with credential-safe redaction. See [agent provider configuration](agent/PROVIDER_CONFIGURATION.md).
 - `src/reexist/cli/`: `reexist` CLI (`afterlife inspect`, `afterlife investigate`, `afterlife discover`, `history list/show/evidence/export/delete`).
 - Tooling & CI: `pyproject.toml`, `uv.lock`, Ruff, strict mypy, pytest, and GitHub Actions.
 
@@ -45,7 +46,7 @@ InvestigationResult ──► Dossiers (reexist.dossiers) & SQLite Memory (reexi
 
 Proposed runtime dependencies (documented in `pyproject.toml`, not yet installed):
 
-- **Agent orchestration**: `pydantic-ai` with local Ollama or Groq inference.
+- **Agent orchestration**: `pydantic-ai-slim` with only the extras required by the configured provider kinds (recommended for the B11.02 agent runtime; the full `pydantic-ai` meta-package and vendor SDKs remain excluded). The offline test provider must stay runnable without any provider dependency.
 - **Web extraction**: `trafilatura`.
 - **Additional ecosystem coverage**: Non-Python manifest analysis.
 - **Rendering**: Dossier generation and a shared terminal renderer.
