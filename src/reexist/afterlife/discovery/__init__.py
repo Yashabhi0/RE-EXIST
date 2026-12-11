@@ -1,10 +1,18 @@
 """AFTERLIFE repository discovery package."""
 
 from reexist.afterlife.discovery.collector import collect_candidates
+from reexist.afterlife.discovery.coverage import (
+    DateWindow,
+    is_partitionable,
+    partition_query,
+    plan_date_windows,
+    strip_pushed_qualifier,
+)
 from reexist.afterlife.discovery.models import (
     CandidateProvenance,
     DiscoveryCandidate,
     DiscoveryDiagnostics,
+    DiscoveryIntent,
     DiscoveryRequest,
     DiscoveryResult,
     FilterEvaluation,
@@ -26,8 +34,10 @@ from reexist.afterlife.discovery.strategies import (
 
 __all__ = [
     "CandidateProvenance",
+    "DateWindow",
     "DiscoveryCandidate",
     "DiscoveryDiagnostics",
+    "DiscoveryIntent",
     "DiscoveryRequest",
     "DiscoveryResult",
     "FilterEvaluation",
@@ -40,6 +50,10 @@ __all__ = [
     "collect_candidates",
     "evaluate_candidate_filters",
     "filter_and_prioritize_candidates",
+    "is_partitionable",
+    "partition_query",
+    "plan_date_windows",
     "sanitize_search_term",
     "score_candidate_priority",
+    "strip_pushed_qualifier",
 ]

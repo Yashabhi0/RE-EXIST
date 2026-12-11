@@ -59,3 +59,70 @@ def test_compare_recovery_strategies_respects_license_blockers_and_dormancy() ->
     )
     recommended_blocked = [o.strategy for o in blocked_options if o.recommended]
     assert recommended_blocked == [UnifiedVerdict.REIMAGINE]
+
+
+def _dormancy(status: MaintenanceStatus) -> DormancyAssessment:
+    return DormancyAssessment(
+        repository="org/tool",
+        status=status,
+        confidence=ConfidenceLevel.MODERATE,
+        signals=MaintenanceSignals(repository="org/tool"),
+    )
+
+
+def _demand(status: DemandStatus) -> DemandAssessment:
+    return DemandAssessment(
+        repository="org/tool",
+        status=status,
+        confidence=ConfidenceLevel.MODERATE,
+    )
+
+
+@pytest.mark.unit
+def test_active_project_without_unmet_need_is_preserved_not_extended() -> None:
+    """Activity alone must not produce an EXTEND recommendation."""
+    options = compare_recovery_strategies(
+        dormancy=_dormancy(MaintenanceStatus.ACTIVE),
+        demand=_demand(DemandStatus.UNKNOWN),
+    )
+    assert [o.strategy for o in options if o.recommended] == [UnifiedVerdict.PRESERVE]
+
+
+@pytest.mark.unit
+def test_active_project_with_demand_evidence_extends_upstream() -> None:
+    """Unmet-need demand evidence is the precondition for EXTEND."""
+    options = compare_recovery_strategies(
+        dormancy=_dormancy(MaintenanceStatus.ACTIVE),
+        demand=_demand(DemandStatus.LIMITED_EVIDENCE),
+    )
+    assert [o.strategy for o in options if o.recommended] == [UnifiedVerdict.EXTEND]
+
+
+@pytest.mark.unit
+def test_low_activity_without_demand_evidence_stays_investigative() -> None:
+    """Reduced activity without demand evidence requires investigation, not EXTEND."""
+    options = compare_recovery_strategies(
+        dormancy=_dormancy(MaintenanceStatus.LOW_ACTIVITY),
+        demand=_demand(DemandStatus.UNKNOWN),
+    )
+    assert [o.strategy for o in options if o.recommended] == [UnifiedVerdict.INVESTIGATE]
+
+
+@pytest.mark.unit
+def test_low_activity_with_demand_and_tasks_modernizes() -> None:
+    """Low-activity projects with demand evidence and known debt recommend MODERNIZE."""
+    task = ModernizationTask(
+        task_id="mod-01",
+        category=ModernizationCategory.RUNTIME_MODERNIZATION,
+        priority=1,
+        title="Update Python",
+        supporting_finding="Legacy syntax",
+        expected_outcome="Python 3.12 support",
+        validation_criteria="Tests pass",
+    )
+    options = compare_recovery_strategies(
+        dormancy=_dormancy(MaintenanceStatus.LOW_ACTIVITY),
+        demand=_demand(DemandStatus.DEMONSTRATED),
+        roadmap=[task],
+    )
+    assert [o.strategy for o in options if o.recommended] == [UnifiedVerdict.MODERNIZE]

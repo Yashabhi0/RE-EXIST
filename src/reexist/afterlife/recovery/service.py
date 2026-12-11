@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from reexist.afterlife.archaeology import TechnicalArchaeologyAssessment
-from reexist.afterlife.demand import DemandAssessment
+from reexist.afterlife.demand import DemandAssessment, DemandStatus
 from reexist.afterlife.dependencies import (
     DependencyHealthAssessment,
     VulnerabilityAssessment,
@@ -15,7 +15,13 @@ from reexist.afterlife.recovery.blockers import detect_recovery_blockers
 from reexist.afterlife.recovery.models import RecoveryAssessment
 from reexist.afterlife.recovery.roadmap import build_modernization_roadmap
 from reexist.afterlife.recovery.strategies import compare_recovery_strategies
-from reexist.models import EvidenceRecord, FeasibilityStatus, Risk
+from reexist.models import (
+    EvidenceRecord,
+    FeasibilityStatus,
+    MaintenanceStatus,
+    Risk,
+    UnifiedVerdict,
+)
 
 
 def assess_recovery(
@@ -145,6 +151,17 @@ def assess_recovery(
         f"{len(unknowns)} open uncertainty item(s)."
     )
 
+    recommended = next((option.strategy for option in strategies if option.recommended), None)
+    preliminary_rationale = _preliminary_rationale(
+        recommended=recommended,
+        maintenance_status=dormancy.status if dormancy else MaintenanceStatus.UNKNOWN,
+        demand_status=demand.status if demand else DemandStatus.UNKNOWN,
+        has_demand_evidence=bool(
+            demand is not None
+            and demand.status in {DemandStatus.DEMONSTRATED, DemandStatus.LIMITED_EVIDENCE}
+        ),
+    )
+
     return RecoveryAssessment(
         repository=repository,
         feasibility_status=feasibility,
@@ -157,7 +174,53 @@ def assess_recovery(
         strategy_options=strategies,
         required_skills=skills,
         estimated_effort_range=effort,
+        is_preliminary=True,
+        preliminary_rationale=preliminary_rationale,
         unknowns=unknowns,
         evidence=evidence,
         evidence_refs=[ev.to_reference() for ev in evidence],
+    )
+
+
+def _preliminary_rationale(
+    *,
+    recommended: UnifiedVerdict | None,
+    maintenance_status: MaintenanceStatus,
+    demand_status: DemandStatus,
+    has_demand_evidence: bool,
+) -> str:
+    """Explain why a standalone AFTERLIFE verdict is provisional and how it was reached."""
+    if recommended is None:
+        return (
+            "No recommendation was produced; standalone AFTERLIFE cannot certify an "
+            "opportunity without shared scoring and agent review."
+        )
+
+    if maintenance_status == MaintenanceStatus.ACTIVE:
+        if has_demand_evidence:
+            basis = (
+                "Active maintenance plus unmet-need demand evidence supports contributing upstream."
+            )
+        else:
+            basis = (
+                "Active maintenance was observed but no independent unmet-need demand "
+                "evidence was found, so preservation is preferred over extending."
+            )
+    elif maintenance_status == MaintenanceStatus.LOW_ACTIVITY:
+        if has_demand_evidence:
+            basis = "Reduced activity plus demand evidence supports a bounded recovery strategy."
+        else:
+            basis = (
+                "Reduced activity was observed without demand evidence, so further "
+                "investigation is required before recommending recovery."
+            )
+    else:
+        basis = (
+            f"Maintenance={maintenance_status.value} and demand={demand_status.value} shaped "
+            "the provisional recommendation."
+        )
+
+    return (
+        f"Preliminary standalone recommendation ({recommended.value}). {basis} "
+        "Shared opportunity scoring, confidence calibration and agent review are pending."
     )

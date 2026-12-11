@@ -12,7 +12,7 @@ from pathlib import Path
 from unicodedata import category
 
 from reexist import __version__
-from reexist.afterlife.discovery import RepositoryDiscoveryService
+from reexist.afterlife.discovery import DiscoveryIntent, RepositoryDiscoveryService
 from reexist.afterlife.investigation import AfterlifePipeline
 from reexist.intelligence.github import GitHubClient, GitHubConfig
 from reexist.memory import SQLiteDatabase
@@ -89,6 +89,25 @@ def build_parser() -> argparse.ArgumentParser:
     disc_parser.add_argument("query", help="Domain or topic query.")
     disc_parser.add_argument("--language", action="append", default=[], help="Filter by language.")
     disc_parser.add_argument("--limit", type=int, default=10, help="Maximum candidates to return.")
+    disc_parser.add_argument(
+        "--intent",
+        choices=[
+            DiscoveryIntent.REVIVAL.value,
+            DiscoveryIntent.ACTIVE.value,
+            DiscoveryIntent.BROAD.value,
+        ],
+        default=DiscoveryIntent.REVIVAL.value,
+        help=(
+            "Discovery intent. 'revival' prioritizes dormancy signals; "
+            "'active' finds maintained references; 'broad' combines both."
+        ),
+    )
+    disc_parser.add_argument(
+        "--dormant-after-days",
+        type=int,
+        default=365,
+        help="Inactivity window used to orient revival discovery (90-1825 days).",
+    )
     disc_parser.add_argument(
         "--max-requests", type=int, default=20, help="Outbound request budget."
     )

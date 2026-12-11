@@ -19,7 +19,7 @@ from reexist.models import (
 
 @pytest.mark.evaluation
 async def test_curated_afterlife_evaluation_dataset() -> None:
-    """Evaluates maintenance classification, blockers, successors, and unknowns across 8 cases."""
+    """Evaluates maintenance classification, blockers, successors, and unknowns across 9 cases."""
     now = datetime.now(UTC)
     stable_releases = [
         {
@@ -57,14 +57,25 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
     ]
 
     cases = [
-        # 1. Active repository
+        # 1. Active repository without unmet-need demand evidence: preserve.
         (
             "org/active",
             _make_gh_transport(full_name="org/active", pushed_days_ago=5),
             MaintenanceStatus.ACTIVE,
+            UnifiedVerdict.PRESERVE,
+        ),
+        # 2. Active repository with unmet-need demand evidence: extend upstream.
+        (
+            "org/active-demand",
+            _make_gh_transport(
+                full_name="org/active-demand",
+                pushed_days_ago=5,
+                issues_payload=demand_issues,
+            ),
+            MaintenanceStatus.ACTIVE,
             UnifiedVerdict.EXTEND,
         ),
-        # 2. Stable mature library
+        # 3. Stable mature library
         (
             "org/stable",
             _make_gh_transport(
@@ -76,7 +87,7 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
             MaintenanceStatus.STABLE_COMPLETE,
             UnifiedVerdict.INVESTIGATE,
         ),
-        # 3. Explicitly discontinued
+        # 4. Explicitly discontinued
         (
             "org/discontinued",
             _make_gh_transport(
@@ -87,7 +98,7 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
             MaintenanceStatus.DISCONTINUED,
             UnifiedVerdict.INVESTIGATE,
         ),
-        # 4. Dormant with surviving demand
+        # 5. Dormant with surviving demand
         (
             "org/dormant-demand",
             _make_gh_transport(
@@ -98,7 +109,7 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
             MaintenanceStatus.POTENTIALLY_DORMANT,
             UnifiedVerdict.MODERNIZE,
         ),
-        # 5. Maintained successor
+        # 6. Maintained successor
         (
             "org/has-successor",
             _make_gh_transport(
@@ -115,7 +126,7 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
             MaintenanceStatus.ARCHIVED,
             UnifiedVerdict.INVESTIGATE,
         ),
-        # 6. Missing license blocker
+        # 7. Missing license blocker
         (
             "org/no-license",
             _make_gh_transport(
@@ -144,6 +155,14 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
         assert rep.recovery is not None
         rec = next(o.strategy for o in rep.recovery.strategy_options if o.recommended)
         assert rec == expected_verdict, f"{slug}: expected {expected_verdict}, got {rec}"
+        assert rep.recovery.is_preliminary is True
+        assert rep.recovery.preliminary_rationale
+        if slug == "org/active":
+            assert "no independent unmet-need demand evidence" in (
+                rep.recovery.preliminary_rationale or ""
+            )
+        if slug == "org/active-demand":
+            assert "unmet-need demand evidence" in (rep.recovery.preliminary_rationale or "")
         if slug == "org/no-license":
             assert rep.recovery.feasibility_status == FeasibilityStatus.INFEASIBLE
 

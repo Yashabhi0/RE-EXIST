@@ -41,8 +41,13 @@ class RepositoryDiscoveryService:
             else []
         )
 
+        warnings_summary = "; ".join(updated_diag.warnings)
+        if len(warnings_summary) > 500:
+            warnings_summary = f"{warnings_summary[:497]}..."
+
         return DiscoveryResult(
             investigation_id=request.investigation_id,
+            intent=request.intent,
             candidates=accepted,
             rejected_candidates=rejected,
             diagnostics=updated_diag,
@@ -51,7 +56,7 @@ class RepositoryDiscoveryService:
                 is_partial=is_partial,
                 completed_stages=completed_stages,
                 incomplete_stages=incomplete_stages,
-                reason="; ".join(updated_diag.warnings) if updated_diag.warnings else None,
+                reason=warnings_summary or None,
                 budget_exhausted=updated_diag.budget_exhausted,
             ),
             unknowns=unknowns,

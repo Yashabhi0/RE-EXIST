@@ -72,9 +72,17 @@ def to_shared_investigation_result(
                 budget_exhausted=partial_info.budget_exhausted,
             )
         else:
-            verdict_rationale = (
-                "Provisional AFTERLIFE recommendation pending shared scoring and agent review."
-            )
+            recovery = primary.recovery if primary is not None else None
+            if recovery is not None and recovery.is_preliminary:
+                verdict_rationale = recovery.preliminary_rationale or (
+                    "Preliminary AFTERLIFE recommendation pending shared scoring and agent review."
+                )
+            else:
+                verdict_rationale = (
+                    recovery.preliminary_rationale
+                    if recovery is not None and recovery.preliminary_rationale
+                    else "AFTERLIFE recommendation pending shared scoring and agent review."
+                )
 
     summary_parts = [f"AFTERLIFE investigation ({status.value})"]
     if primary is not None:

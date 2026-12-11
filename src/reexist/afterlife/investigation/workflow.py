@@ -22,6 +22,7 @@ from reexist.afterlife.dependencies import (
     build_dependency_inventory,
 )
 from reexist.afterlife.discovery import (
+    DiscoveryIntent,
     DiscoveryRequest,
     RepositoryDiscoveryService,
     RepositoryFilter,
@@ -155,6 +156,7 @@ class AfterlifePipeline:
             objective=request.objective,
             target_repositories=targets,
             domain=request.domain,
+            intent=DiscoveryIntent.REVIVAL,
             filters=flt,
             max_candidates=request.budget.max_candidates,
             request_budget=request.budget.max_requests,

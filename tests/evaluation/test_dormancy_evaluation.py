@@ -183,3 +183,147 @@ def test_archived_with_successor_and_missing_evidence_and_boundaries() -> None:
         thresholds=thresholds,
     )
     assert boundary_low.status == MaintenanceStatus.LOW_ACTIVITY
+
+
+@pytest.mark.evaluation
+def test_explicit_discontinuation_outweighs_activity_and_records_contradiction() -> None:
+    """A discontinuation notice wins, but recent pushes remain an explicit contradiction."""
+    now = datetime(2026, 12, 10, tzinfo=UTC)
+    repo = _base_repo("org/discontinued", pushed_days_ago=5, now=now)
+    recent_commit = GitHubCommit(
+        sha="3333333",
+        message="fix: final patch",
+        author_login="org",
+        authored_at=now - timedelta(days=5),
+    )
+    signals = extract_maintenance_signals(
+        repo,
+        repository_name="org/discontinued",
+        commits=[recent_commit],
+        readme_text="# Old\n\nThis project is no longer maintained. Use other-lib instead.\n",
+        observed_at=now,
+    )
+    assessment = classify_dormancy(signals)
+
+    assert signals.explicit_signal.value == "explicitly_discontinued"
+    assert signals.explicit_evidence_quotes
+    assert assessment.status == MaintenanceStatus.DISCONTINUED
+    assert assessment.confidence == ConfidenceLevel.HIGH
+    assert any("Explicit discontinuation notice conflicts" in c for c in assessment.contradictions)
+
+
+@pytest.mark.evaluation
+def test_metadata_only_updates_do_not_make_an_inactive_project_active() -> None:
+    """updated_at churn on a project with an old last push remains potentially dormant."""
+    now = datetime(2026, 12, 10, tzinfo=UTC)
+    repo = _base_repo(
+        "org/metadata-only",
+        pushed_days_ago=900,
+        updated_days_ago=1,
+        open_issues_count=15,
+        now=now,
+    )
+    signals = extract_maintenance_signals(
+        repo,
+        repository_name="org/metadata-only",
+        commits=[],
+        releases=[],
+        issues=[],
+        pull_requests=[],
+        readme_text="# Tool\n\nA command line utility.\n",
+        observed_at=now,
+    )
+    assessment = classify_dormancy(signals)
+
+    assert assessment.status == MaintenanceStatus.POTENTIALLY_DORMANT
+    assert all(
+        "abandoned" not in factor.explanation.lower() for factor in assessment.reasoning_factors
+    )
+    assert any("Maintainer intent is unconfirmed" in unknown for unknown in assessment.unknowns)
+
+
+@pytest.mark.evaluation
+def test_stable_heuristic_needs_mature_releases_and_low_issue_pressure() -> None:
+    """The same old commits with high issue pressure are not labelled stable/complete."""
+    now = datetime(2026, 12, 10, tzinfo=UTC)
+    releases = [
+        GitHubRelease(
+            id=i,
+            tag_name=f"v1.{i}.0",
+            created_at=now - timedelta(days=900 - i * 40),
+            html_url=f"https://github.com/org/heuristic/releases/tag/v1.{i}.0",
+        )
+        for i in range(1, 4)
+    ]
+
+    low_pressure = extract_maintenance_signals(
+        _base_repo("org/heuristic", pushed_days_ago=800, open_issues_count=2, now=now),
+        repository_name="org/heuristic",
+        commits=[],
+        releases=releases,
+        issues=[],
+        pull_requests=[],
+        readme_text="# Library\n",
+        observed_at=now,
+    )
+    high_pressure = extract_maintenance_signals(
+        _base_repo("org/heuristic", pushed_days_ago=800, open_issues_count=40, now=now),
+        repository_name="org/heuristic",
+        commits=[],
+        releases=releases,
+        issues=[],
+        pull_requests=[],
+        readme_text="# Library\n",
+        observed_at=now,
+    )
+
+    stable = classify_dormancy(low_pressure)
+    assert stable.status == MaintenanceStatus.STABLE_COMPLETE
+    assert stable.confidence == ConfidenceLevel.LOW
+    assert any("No explicit maintainer statement" in unknown for unknown in stable.unknowns)
+    assert classify_dormancy(high_pressure).status == MaintenanceStatus.POTENTIALLY_DORMANT
+
+
+@pytest.mark.evaluation
+def test_active_and_dormant_matrix_distinguishes_meaningful_activity() -> None:
+    """Recent meaningful commits classify ACTIVE; long silence classifies POTENTIALLY_DORMANT."""
+    now = datetime(2026, 12, 10, tzinfo=UTC)
+    recent_repo = _base_repo("org/recent", pushed_days_ago=10, now=now)
+    recent_commit = GitHubCommit(
+        sha="4444444",
+        message="feat: add capability",
+        author_login="org",
+        authored_at=now - timedelta(days=10),
+    )
+    active_signals = extract_maintenance_signals(
+        recent_repo,
+        repository_name="org/recent",
+        commits=[recent_commit],
+        releases=[],
+        issues=[],
+        pull_requests=[],
+        readme_text="# Active\n",
+        observed_at=now,
+    )
+    assert classify_dormancy(active_signals).status == MaintenanceStatus.ACTIVE
+
+    dormant_repo = _base_repo("org/silent", pushed_days_ago=1200, now=now)
+    old_commit = GitHubCommit(
+        sha="5555555",
+        message="chore: release",
+        author_login="org",
+        authored_at=now - timedelta(days=1200),
+    )
+    dormant_signals = extract_maintenance_signals(
+        dormant_repo,
+        repository_name="org/silent",
+        commits=[old_commit],
+        releases=[],
+        issues=[],
+        pull_requests=[],
+        readme_text="# Silent\n",
+        observed_at=now,
+    )
+    dormant = classify_dormancy(dormant_signals)
+    assert dormant.status == MaintenanceStatus.POTENTIALLY_DORMANT
+    assert dormant.confidence == ConfidenceLevel.MODERATE

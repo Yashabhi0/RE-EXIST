@@ -47,8 +47,19 @@ def compare_recovery_strategies(
         )
     elif m_status == MaintenanceStatus.STABLE_COMPLETE and not task_list:
         recommended = UnifiedVerdict.PRESERVE
-    elif m_status in {MaintenanceStatus.ACTIVE, MaintenanceStatus.LOW_ACTIVITY}:
-        recommended = UnifiedVerdict.EXTEND
+    elif m_status == MaintenanceStatus.ACTIVE:
+        # Activity alone is not a reason to extend an upstream. EXTEND is only
+        # recommended when independent demand evidence shows an unmet need that
+        # contribution would address.
+        if d_status in {DemandStatus.DEMONSTRATED, DemandStatus.LIMITED_EVIDENCE}:
+            recommended = UnifiedVerdict.EXTEND
+        else:
+            recommended = UnifiedVerdict.PRESERVE
+    elif m_status == MaintenanceStatus.LOW_ACTIVITY:
+        if d_status in {DemandStatus.DEMONSTRATED, DemandStatus.LIMITED_EVIDENCE}:
+            recommended = UnifiedVerdict.MODERNIZE if task_list else UnifiedVerdict.EXTEND
+        else:
+            recommended = UnifiedVerdict.INVESTIGATE
     elif d_status == DemandStatus.POTENTIALLY_OBSOLETE or has_maintained_successor:
         recommended = UnifiedVerdict.PASS
     elif d_status in {DemandStatus.DEMONSTRATED, DemandStatus.LIMITED_EVIDENCE}:

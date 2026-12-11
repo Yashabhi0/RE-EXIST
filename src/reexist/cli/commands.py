@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from reexist.afterlife.discovery import (
+    DiscoveryIntent,
     DiscoveryRequest,
     RepositoryDiscoveryService,
     RepositoryFilter,
@@ -126,9 +127,11 @@ async def run_discover_command(
         investigation_id=str(uuid4()),
         objective=f"Discover repositories matching '{args.query}'",
         domain=args.query,
+        intent=DiscoveryIntent(getattr(args, "intent", DiscoveryIntent.REVIVAL.value)),
         filters=RepositoryFilter(languages=list(args.language)),
         max_candidates=max(1, args.limit),
         request_budget=max(1, args.max_requests),
+        dormant_after_days=getattr(args, "dormant_after_days", 365),
     )
 
     async with GitHubClient(budget_cfg) as gh:
@@ -138,14 +141,26 @@ async def run_discover_command(
     if args.json_output:
         print(result.model_dump_json(indent=2))
     else:
-        print(f"Candidates found: {len(result.candidates)}")
+        print(f"Discovery intent: {result.intent.value}")
+        print(f"Candidates found: {len(result.candidates)} (unverified discovery candidates)")
         for cand in result.candidates:
             repo = cand.repository
             print(
                 terminal_text(
                     f"- {repo.full_name} "
-                    f"[lang={repo.language or 'unknown'}, priority={cand.priority_score}] "
+                    f"[lang={repo.language or 'unknown'}, "
+                    f"discovery_priority={cand.priority_score}] "
                     f"{repo.html_url}"
+                )
+            )
+            if cand.priority_reasons:
+                print(terminal_text(f"    why: {'; '.join(cand.priority_reasons[:3])}"))
+        if result.diagnostics.search_cap_hit:
+            print(
+                terminal_text(
+                    f"Search cap encountered in {len(result.diagnostics.partitioned_searches)} "
+                    f"strateg(ies); {result.diagnostics.partitions_executed} bounded "
+                    "date partition(s) sampled."
                 )
             )
         if result.partial_info.is_partial:

@@ -122,3 +122,38 @@ async def test_discovery_service_marks_partial_on_provider_error() -> None:
     assert len(result.candidates) == 1
     assert len(result.errors) >= 1
     assert result.unknowns
+
+
+@pytest.mark.integration
+async def test_discovery_service_truncates_long_partial_reason() -> None:
+    """Aggregated warnings cannot exceed the shared partial-info contract limit."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/search/repositories":
+            return httpx.Response(404)
+        return httpx.Response(
+            200,
+            json={
+                "total_count": 987654,
+                "incomplete_results": True,
+                "items": [_repo(7, "org/capped")],
+            },
+        )
+
+    request = DiscoveryRequest(
+        investigation_id="inv-svc-long-reason",
+        objective="Discover dormant Python CLI devtools",
+        domain="python cli devtools",
+        max_candidates=5,
+        request_budget=20,
+    )
+
+    async with GitHubClient(
+        GitHubConfig(request_budget=20, max_retries=0),
+        http_transport=httpx.MockTransport(handler),
+    ) as client:
+        result = await RepositoryDiscoveryService(client).discover(request)
+
+    assert result.partial_info.reason is not None
+    assert len(result.partial_info.reason) <= 500
+    assert result.partial_info.reason.endswith("...")

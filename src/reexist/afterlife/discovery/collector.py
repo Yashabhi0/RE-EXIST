@@ -6,6 +6,13 @@ import asyncio
 
 from pydantic import ValidationError
 
+from reexist.afterlife.discovery.coverage import (
+    MAX_DATE_PARTITIONS,
+    default_coverage_window,
+    is_partitionable,
+    partition_query,
+    plan_date_windows,
+)
 from reexist.afterlife.discovery.models import (
     CandidateProvenance,
     DiscoveryCandidate,
@@ -65,10 +72,12 @@ async def collect_candidates(
     unknowns: list[str] = []
     strategies_executed: list[str] = []
     incomplete_searches: list[str] = []
+    partitioned_searches: list[str] = []
     warnings: list[str] = []
     total_raw = 0
     search_cap_hit = False
     budget_exhausted = False
+    partitions_executed = 0
     start_requests = client.requests_used
 
     for slug in request.target_repositories:
@@ -131,6 +140,85 @@ async def collect_candidates(
                     strategy_name=strategy.name,
                     query_used=strategy.query,
                 )
+
+            if result.total_count > 1000 and is_partitionable(strategy.kind):
+                remaining = client.remaining_budget
+                max_windows = min(MAX_DATE_PARTITIONS, max(0, remaining - 1))
+                if max_windows <= 0:
+                    warnings.append(
+                        f"No remaining budget to partition capped search '{strategy.name}'."
+                    )
+                    incomplete_searches.append(strategy.name)
+                    continue
+
+                reference_date = request.reference_date or utc_now().date()
+                default_window = default_coverage_window(reference_date=reference_date)
+                start = request.filters.pushed_after or default_window.start
+                end = min(request.filters.pushed_before or reference_date, reference_date)
+                windows = plan_date_windows(start=start, end=end, max_windows=max_windows)
+                if not windows:
+                    warnings.append(
+                        f"Cannot partition capped search '{strategy.name}': empty date window."
+                    )
+                    incomplete_searches.append(strategy.name)
+                    continue
+
+                partitioned_searches.append(strategy.name)
+                warnings.append(
+                    f"Search '{strategy.name}' matched {result.total_count} repos; "
+                    f"sampling {len(windows)} bounded date partition(s)."
+                )
+                for window in windows:
+                    if client.remaining_budget <= 0:
+                        budget_exhausted = True
+                        warnings.append(
+                            f"Date partitioning for '{strategy.name}' stopped at the "
+                            "request budget."
+                        )
+                        break
+                    try:
+                        partition_result = await client.search_repositories(
+                            partition_query(strategy.query, window),
+                            sort=strategy.sort,
+                            order=strategy.order,
+                            max_pages=1,
+                            max_results=min(strategy.max_results, 25),
+                        )
+                        partitions_executed += 1
+                        total_raw += len(partition_result.items)
+                        if partition_result.total_count > 1000:
+                            warnings.append(
+                                f"Partition {window.start}..{window.end} for "
+                                f"'{strategy.name}' still exceeded the API cap."
+                            )
+                        for repo in partition_result.items:
+                            _upsert_candidate(
+                                by_id,
+                                repo,
+                                investigation_id=request.investigation_id,
+                                strategy_name=strategy.name,
+                                query_used=partition_query(strategy.query, window),
+                            )
+                    except asyncio.CancelledError:
+                        raise
+                    except GitHubBudgetExhaustedError as exc:
+                        budget_exhausted = True
+                        errors.append(
+                            to_investigation_error(exc, component="afterlife.discovery.collector")
+                        )
+                        unknowns.append(
+                            f"Date partitioning for '{strategy.name}' stopped due to "
+                            "budget exhaustion."
+                        )
+                        break
+                    except (GitHubClientError, ValidationError, ValueError) as exc:
+                        errors.append(
+                            to_investigation_error(exc, component="afterlife.discovery.collector")
+                        )
+                        warnings.append(
+                            f"Partition {window.start}..{window.end} for "
+                            f"'{strategy.name}' failed; earlier candidates kept."
+                        )
         except asyncio.CancelledError:
             raise
         except GitHubBudgetExhaustedError as exc:
@@ -148,6 +236,8 @@ async def collect_candidates(
         deduplicated_candidates=len(by_id),
         incomplete_searches=incomplete_searches,
         search_cap_hit=search_cap_hit,
+        partitioned_searches=partitioned_searches,
+        partitions_executed=partitions_executed,
         requests_used=client.requests_used - start_requests,
         budget_exhausted=budget_exhausted,
         warnings=warnings,

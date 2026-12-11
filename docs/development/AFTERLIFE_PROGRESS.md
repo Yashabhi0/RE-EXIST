@@ -1,6 +1,6 @@
 # AFTERLIFE Execution Ledger
 
-Authoritative checkpoint ledger for AFTERLIFE (`A01R` through `A15`). Commit hashes are recorded from actual Git history.
+Authoritative checkpoint ledger for AFTERLIFE (`A01R` through `A16`). Commit hashes are recorded from actual Git history.
 
 ## Status Legend
 `PENDING` | `IN PROGRESS` | `COMPLETE` | `ALREADY COMPLETE` | `BLOCKED` | `DEFERRED WITH JUSTIFICATION`
@@ -110,3 +110,22 @@ Authoritative checkpoint ledger for AFTERLIFE (`A01R` through `A15`). Commit has
 | A15.14 | See `docs(integration): finalize verified AFTERLIFE integration handoff` in Git history. |
 
 [Integration handoff](../integration/AFTERLIFE_A15_HANDOFF.md) · [Evaluation](../evaluation/AFTERLIFE_A15_EVALUATION.md)
+
+## A16 standalone finalization
+
+Branch: `feat/afterlife-finalization`, created from `main` at `38daca0`.
+No `develop` branch existed, so the verified merge commit is the integration
+baseline.
+
+| Checkpoint | Status | Verification and limitations |
+| --- | --- | --- |
+| A16.01 | COMPLETE | Verified 237 passed, 2 optional live skips, 0 warnings; Ruff lint and format, strict mypy and `uv build` passed. Strict JSON was parsed with Python's `json` module for discover, history list/show/evidence and export. [Baseline record](A16_STANDALONE_BASELINE.md). |
+| A16.02 | COMPLETE | Added explicit `DiscoveryIntent` (`revival`, `active`, `broad`, `explicit`) and dormancy-aware strategies for inactive, archived, mature low-activity, historically adopted and domain-relevant dormant repositories. Explicit targets are preserved. Full suite: 252 passed, 2 skipped, 0 warnings. Commit `45b7629`. |
+| A16.03 | COMPLETE | Discovery priority now includes labelled objective relevance, language, metadata completeness, modest adoption, bounded inactivity and archival signals, plus a `priority_scope="discovery"` marker. Popularity and inactivity cannot stand in for opportunity suitability. Full suite: 252 passed, 2 skipped. Commit `3323448`. |
+| A16.04 | COMPLETE | GitHub searches above the 1,000-result cap now receive up to four bounded contiguous date partitions, constrained by remaining request budget and deduplicated across strategies. Diagnostics retain cap, partition and partial-search information. Full suite: 252 passed, 2 skipped. Commit `13c11b9`. |
+| A16.05 | COMPLETE | Expanded deterministic dormancy evaluation to cover explicit discontinuation with a recent-push contradiction, metadata-only `updated_at` churn, stable/complete heuristic boundaries with high issue pressure, and the active-versus-dormant matrix. Full suite: 260 passed, 2 skipped. Commit `93b74ad`. |
+| A16.06 | COMPLETE | `EXTEND` is now only recommended for active projects with independent unmet-need demand evidence; activity alone yields `PRESERVE`. Low-activity projects without demand evidence require `INVESTIGATE`. `RecoveryAssessment` carries `is_preliminary` and an explicit rationale, projected into the shared verdict rationale. Full suite: 260 passed, 2 skipped. Commit `cb3a0ce`. |
+| A16.07 | COMPLETE | Added 12 mocked provider/evidence-integrity tests plus live assertions for unique IDs, HTTPS URLs, non-empty extracts and matching investigation IDs. A bounded manual live run of `pallets/click` completed with 32 evidence records, 0 duplicate IDs, 0 invalid URLs and no errors; the optional live suite passed 5/5 tests, with the 25-request evaluation stopping partially and the 6-request discovery returning 5 live revival candidates. Commit `db11518`. |
+| A16.08 | COMPLETE | Expanded lifecycle coverage verifies restart persistence, evidence round-trip and deletion, JSON export, deps.dev cache reuse and bypass, request and duration exhaustion, provider opt-out, missing repositories, cancellation persistence, transport cleanup and `--no-save`. Full suite: 289 passed, 3 optional live skips. Commits `44fb091`, `ade2b74`. |
+| A16.09 | BLOCKED (live) | `GITHUB_TOKEN` is absent, so live GraphQL Discussions verification cannot run. The client refuses tokenless/origin-mismatched calls without a network request, and mocked coverage retains pagination, budget, denial and redirect-safety checks. [Verification status](A16_DISCUSSIONS_VERIFICATION.md). |
+| A16.10 | COMPLETE | Final readiness assessment, live metrics, limitations and merge-gate status recorded in the [A16 readiness report](A16_READINESS_REPORT.md). Final gates: Ruff and format clean, strict mypy passed, 289 passed with 3 optional live skips, `uv sync --locked` and `uv build` succeeded. No push or merge performed. |

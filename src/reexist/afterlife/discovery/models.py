@@ -30,6 +30,20 @@ class FilterOutcome(StrEnum):
     UNKNOWN = "unknown"
 
 
+class DiscoveryIntent(StrEnum):
+    """Explicit purpose of a repository discovery run.
+
+    Dormancy-aware discovery is the default so AFTERLIFE does not present
+    recently updated repositories as revival candidates merely because they
+    matched a domain keyword.
+    """
+
+    REVIVAL = "revival"
+    ACTIVE = "active"
+    BROAD = "broad"
+    EXPLICIT = "explicit"
+
+
 class SearchStrategyKind(StrEnum):
     """Supported bounded repository discovery strategies."""
 
@@ -37,6 +51,11 @@ class SearchStrategyKind(StrEnum):
     DOMAIN_KEYWORDS = "domain_keywords"
     TOPIC_TAGGED = "topic_tagged"
     LOW_ACTIVITY_WINDOW = "low_activity_window"
+    ARCHIVED_REPOSITORIES = "archived_repositories"
+    MATURE_LOW_ACTIVITY = "mature_low_activity"
+    HISTORICALLY_ADOPTED = "historically_adopted"
+    DORMANT_DOMAIN = "dormant_domain"
+    ACTIVE_REFERENCE = "active_reference"
 
 
 class RepositoryFilter(ReexistBaseModel):
@@ -95,15 +114,26 @@ class DiscoveryRequest(ReexistBaseModel):
     objective: str = Field(min_length=3, max_length=2000)
     target_repositories: list[str] = Field(default_factory=list)
     domain: str | None = Field(default=None, max_length=200)
+    intent: DiscoveryIntent = Field(default=DiscoveryIntent.REVIVAL)
     filters: RepositoryFilter = Field(default_factory=RepositoryFilter)
     strategies: list[SearchStrategy] = Field(default_factory=list)
     max_candidates: int = Field(default=15, ge=1, le=100)
     request_budget: int = Field(default=25, ge=1, le=500)
+    dormant_after_days: int = Field(default=365, ge=90, le=1825)
+    reference_date: date | None = Field(default=None)
 
     @field_validator("target_repositories")
     @classmethod
     def _validate_target_repos(cls, targets: list[str]) -> list[str]:
         return [f"{owner}/{repo}" for owner, repo in (parse_repo_slug(t) for t in targets)]
+
+    @model_validator(mode="after")
+    def _validate_intent(self) -> DiscoveryRequest:
+        if self.intent == DiscoveryIntent.EXPLICIT and not self.target_repositories:
+            raise ValueError("Explicit discovery intent requires at least one target repository.")
+        if self.intent == DiscoveryIntent.EXPLICIT and self.strategies:
+            raise ValueError("Explicit discovery intent cannot combine free-text strategies.")
+        return self
 
 
 class CandidateProvenance(ReexistBaseModel):
@@ -128,6 +158,9 @@ class DiscoveryCandidate(ReexistBaseModel):
     """A deduplicated repository candidate with filter outcomes and provenance."""
 
     repository: GitHubRepository
+    # Priority is a discovery ordering only. It is deliberately not an
+    # opportunity-suitability score and must not be presented as one.
+    priority_scope: Literal["discovery"] = Field(default="discovery")
     priority_score: float = Field(default=0.0, ge=0.0, le=100.0)
     priority_reasons: list[str] = Field(default_factory=list)
     filter_evaluations: list[FilterEvaluation] = Field(default_factory=list)
@@ -144,6 +177,8 @@ class DiscoveryDiagnostics(ReexistBaseModel):
     filtered_out_count: int = Field(default=0, ge=0)
     incomplete_searches: list[str] = Field(default_factory=list)
     search_cap_hit: bool = Field(default=False)
+    partitioned_searches: list[str] = Field(default_factory=list)
+    partitions_executed: int = Field(default=0, ge=0)
     requests_used: int = Field(default=0, ge=0)
     budget_exhausted: bool = Field(default=False)
     warnings: list[str] = Field(default_factory=list)
@@ -153,6 +188,7 @@ class DiscoveryResult(ReexistBaseModel):
     """Structured output of AFTERLIFE repository discovery."""
 
     investigation_id: str = Field(min_length=1, max_length=128)
+    intent: DiscoveryIntent = Field(default=DiscoveryIntent.REVIVAL)
     candidates: list[DiscoveryCandidate] = Field(default_factory=list)
     rejected_candidates: list[DiscoveryCandidate] = Field(default_factory=list)
     diagnostics: DiscoveryDiagnostics = Field(default_factory=DiscoveryDiagnostics)

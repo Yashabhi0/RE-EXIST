@@ -6,12 +6,14 @@ import re
 
 from reexist.afterlife.discovery.models import (
     DiscoveryCandidate,
+    DiscoveryIntent,
     DiscoveryRequest,
     FilterEvaluation,
     FilterOutcome,
     RepositoryFilter,
 )
 from reexist.intelligence.github import GitHubRepository
+from reexist.models import utc_now
 
 _WORD_RE = re.compile(r"[a-z0-9]{3,}")
 
@@ -148,18 +150,20 @@ def score_candidate_priority(
     candidate: DiscoveryCandidate,
     request: DiscoveryRequest,
 ) -> tuple[float, list[str]]:
-    """Compute a deterministic investigation-priority score (0-100).
+    """Compute a deterministic discovery-ordering score (0-100).
 
-    Note: This prioritizes which candidates to investigate first; it is not the
-    global opportunity score and intentionally avoids using stars as a primary proxy.
+    This orders candidates for bounded investigation. It is not the global
+    opportunity score, confidence, or a revival recommendation. Popularity and
+    inactivity contribute small, explicitly labelled amounts so neither can
+    masquerade as proof of revival value.
     """
     repo = candidate.repository
     score = 0.0
     reasons: list[str] = []
 
     if any(p.strategy_name == "explicit_repository" for p in candidate.provenance):
-        score += 35.0
-        reasons.append("Explicitly requested repository (+35)")
+        score += 30.0
+        reasons.append("Explicitly requested repository (+30)")
 
     query_text = f"{request.objective} {request.domain or ''}".lower()
     query_tokens = set(_WORD_RE.findall(query_text))
@@ -167,7 +171,7 @@ def score_candidate_priority(
     repo_tokens = set(_WORD_RE.findall(repo_text))
     if query_tokens:
         overlap = len(query_tokens & repo_tokens) / len(query_tokens)
-        relevance_pts = round(min(30.0, overlap * 30.0), 2)
+        relevance_pts = round(min(25.0, overlap * 25.0), 2)
         if relevance_pts > 0:
             score += relevance_pts
             reasons.append(f"Objective/domain keyword match (+{relevance_pts})")
@@ -177,24 +181,67 @@ def score_candidate_priority(
         and repo.language
         and repo.language.lower() in {lang.lower() for lang in request.filters.languages}
     ):
-        score += 15.0
-        reasons.append(f"Language match: {repo.language} (+15)")
+        score += 10.0
+        reasons.append(f"Language match: {repo.language} (+10)")
 
     metadata_pts = 0.0
     if repo.description:
-        metadata_pts += 5.0
+        metadata_pts += 3.0
+    if repo.topics:
+        metadata_pts += 2.0
     if repo.license and repo.license.spdx_id:
-        metadata_pts += 5.0
+        metadata_pts += 3.0
     if repo.pushed_at is not None:
-        metadata_pts += 5.0
+        metadata_pts += 2.0
     if metadata_pts > 0:
         score += metadata_pts
-        reasons.append(f"Metadata availability (+{metadata_pts})")
+        reasons.append(f"Metadata completeness (+{metadata_pts})")
 
-    # Modest engagement cap so stars never dominate prioritization.
-    if repo.forks_count > 0 or repo.open_issues_count > 0:
-        score += 5.0
-        reasons.append("Community/fork signal present (+5)")
+    adoption_pts = 0.0
+    if repo.stargazers_count >= 1000:
+        adoption_pts += 6.0
+    elif repo.stargazers_count >= 100:
+        adoption_pts += 4.0
+    elif repo.stargazers_count >= 10:
+        adoption_pts += 2.0
+    if repo.forks_count >= 200:
+        adoption_pts += 4.0
+    elif repo.forks_count >= 20:
+        adoption_pts += 2.0
+    elif repo.forks_count >= 1:
+        adoption_pts += 1.0
+    adoption_pts = min(10.0, adoption_pts)
+    if adoption_pts > 0:
+        score += adoption_pts
+        reasons.append(
+            f"Adoption signal: stars={repo.stargazers_count}, forks={repo.forks_count} "
+            f"(+{adoption_pts}); popularity is not revival evidence"
+        )
+
+    reference_date = request.reference_date or utc_now().date()
+    activity_ts = repo.pushed_at or repo.updated_at
+    days_since_activity = max(0, (reference_date - activity_ts.date()).days)
+    inactivity_pts = 0.0
+    if days_since_activity > 730:
+        inactivity_pts = 12.0
+    elif days_since_activity > 365:
+        inactivity_pts = 10.0
+    elif days_since_activity > 180:
+        inactivity_pts = 6.0
+    elif days_since_activity > 90:
+        inactivity_pts = 3.0
+    if inactivity_pts > 0 and request.intent in {DiscoveryIntent.REVIVAL, DiscoveryIntent.BROAD}:
+        score += inactivity_pts
+        reasons.append(
+            f"Reduced recent maintenance: last push {activity_ts.date().isoformat()} "
+            f"(+{inactivity_pts}); inactivity alone does not establish abandonment"
+        )
+
+    if repo.archived and request.intent in {DiscoveryIntent.REVIVAL, DiscoveryIntent.BROAD}:
+        score += 8.0
+        reasons.append(
+            "Archived on GitHub (+8); archival is lifecycle evidence, not opportunity proof"
+        )
 
     return min(100.0, round(score, 2)), reasons
 

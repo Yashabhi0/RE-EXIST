@@ -1,6 +1,6 @@
 """Unit tests for AFTERLIFE deterministic candidate filtering and prioritization."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -22,8 +22,10 @@ def _make_candidate(
     language: str | None = "Python",
     description: str | None = "CLI tool for local development",
     stars: int = 10,
+    forks: int = 2,
     license_spdx: str | None = "MIT",
     archived: bool = False,
+    pushed_at: datetime = datetime(2023, 6, 1, tzinfo=UTC),
 ) -> DiscoveryCandidate:
     repo = GitHubRepository.model_validate(
         {
@@ -38,9 +40,9 @@ def _make_candidate(
             "default_branch": "main",
             "created_at": "2020-01-01T00:00:00Z",
             "updated_at": "2024-01-01T00:00:00Z",
-            "pushed_at": datetime(2023, 6, 1, tzinfo=UTC),
+            "pushed_at": pushed_at,
             "stargazers_count": stars,
-            "forks_count": 2,
+            "forks_count": forks,
             "open_issues_count": 1,
             "archived": archived,
             "license": (
@@ -107,3 +109,59 @@ def test_prioritization_does_not_rely_primarily_on_stars() -> None:
     accepted, _ = filter_and_prioritize_candidates([high_star_unrelated, relevant], req)
     assert accepted[0].repository.full_name == "org/python-cli-devtools"
     assert accepted[0].priority_score > accepted[1].priority_score
+
+
+@pytest.mark.unit
+def test_priority_is_explicitly_discovery_ordering_not_opportunity_suitability() -> None:
+    """Candidates carry a discovery-only scope and explainable ranking reasons."""
+    candidate = _make_candidate(1, "org/old-cli", stars=500, forks=25)
+    req = DiscoveryRequest(
+        investigation_id="inv-scope",
+        objective="Python CLI devtools",
+        domain="cli devtools",
+        reference_date=date(2026, 12, 10),
+    )
+
+    accepted, _ = filter_and_prioritize_candidates([candidate], req)
+    ranked = accepted[0]
+    assert ranked.priority_scope == "discovery"
+    assert ranked.priority_reasons
+    assert any("popularity is not revival evidence" in reason for reason in ranked.priority_reasons)
+    assert any(
+        "inactivity alone does not establish abandonment" in r for r in ranked.priority_reasons
+    )
+
+
+@pytest.mark.unit
+def test_archived_status_contributes_lifecycle_priority_without_opportunity_proof() -> None:
+    """Archival raises discovery priority but is labelled as lifecycle evidence only."""
+    archived = _make_candidate(1, "org/archived-cli", archived=True)
+    active = _make_candidate(2, "org/active-cli", pushed_at=datetime(2026, 12, 1, tzinfo=UTC))
+    req = DiscoveryRequest(
+        investigation_id="inv-archived",
+        objective="Python CLI devtools",
+        domain="cli devtools",
+        reference_date=date(2026, 12, 10),
+    )
+
+    accepted, _ = filter_and_prioritize_candidates([active, archived], req)
+    by_name = {item.repository.full_name: item for item in accepted}
+    archived_reasons = by_name["org/archived-cli"].priority_reasons
+    assert any("not opportunity proof" in reason for reason in archived_reasons)
+    assert by_name["org/archived-cli"].priority_score > by_name["org/active-cli"].priority_score
+
+
+@pytest.mark.unit
+def test_active_repository_is_not_penalised_as_abandoned() -> None:
+    """A recently pushed candidate receives no inactivity points and is retained."""
+    recent = _make_candidate(1, "org/recent-cli", pushed_at=datetime(2026, 12, 5, tzinfo=UTC))
+    req = DiscoveryRequest(
+        investigation_id="inv-recent",
+        objective="Python CLI devtools",
+        domain="cli devtools",
+        reference_date=date(2026, 12, 10),
+    )
+
+    accepted, _ = filter_and_prioritize_candidates([recent], req)
+    reasons = accepted[0].priority_reasons
+    assert not any("Reduced recent maintenance" in reason for reason in reasons)

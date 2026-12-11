@@ -91,6 +91,12 @@ class RecoveryAssessment(ReexistBaseModel):
     strategy_options: list[RecoveryStrategyOption] = Field(default_factory=list)
     required_skills: list[str] = Field(default_factory=list)
     estimated_effort_range: str | None = Field(default=None)
+    # Standalone AFTERLIFE recommendations are preliminary: they do not carry
+    # the shared opportunity score or agent review that the full RE:EXIST
+    # pipeline applies. Keeping this explicit prevents a discovery or dormancy
+    # signal from being read as a final revival decision.
+    is_preliminary: bool = Field(default=True)
+    preliminary_rationale: str | None = Field(default=None, max_length=1000)
     unknowns: list[str] = Field(default_factory=list)
     evidence: list[EvidenceRecord] = Field(default_factory=list)
     evidence_refs: list[EvidenceReference] = Field(default_factory=list)
