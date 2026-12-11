@@ -26,6 +26,7 @@ from reexist.agent.exceptions import (
     ReasoningError,
     UnsupportedModelProviderError,
 )
+from reexist.agent.orchestrator import AgentOrchestrator
 from reexist.agent.providers import (
     BaseModelProvider,
     GroqModelProvider,
@@ -58,6 +59,7 @@ __all__ = [
     "DEFAULT_OLLAMA_BASE_URL",
     "DEFAULT_TEST_MODEL_NAME",
     "AgentError",
+    "AgentOrchestrator",
     "AgentProviderError",
     "AgentRuntime",
     "AgentRuntimeError",
