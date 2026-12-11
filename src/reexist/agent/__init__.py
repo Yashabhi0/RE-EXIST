@@ -16,8 +16,14 @@ from reexist.agent.config import (
     ModelProviderKind,
 )
 from reexist.agent.exceptions import (
+    AgentError,
     AgentProviderError,
+    AgentRuntimeError,
     MissingProviderCredentialError,
+    ModelBudgetExhaustedError,
+    ModelExecutionError,
+    OrchestrationError,
+    ReasoningError,
     UnsupportedModelProviderError,
 )
 from reexist.agent.providers import (
@@ -29,21 +35,43 @@ from reexist.agent.providers import (
     OpenAICompatibleModelProvider,
     create_model_provider,
 )
+from reexist.agent.runtime import (
+    AgentRuntime,
+    MockModelExecutor,
+    ModelExecutionOutcome,
+    ModelExecutionRecord,
+    ModelExecutionResult,
+    ModelExecutor,
+    ModelTaskResult,
+)
 
 __all__ = [
     "DEFAULT_GROQ_BASE_URL",
     "DEFAULT_OLLAMA_BASE_URL",
     "DEFAULT_TEST_MODEL_NAME",
+    "AgentError",
     "AgentProviderError",
+    "AgentRuntime",
+    "AgentRuntimeError",
     "BaseModelProvider",
     "GroqModelProvider",
     "MissingProviderCredentialError",
+    "MockModelExecutor",
     "MockModelProvider",
+    "ModelBudgetExhaustedError",
+    "ModelExecutionError",
+    "ModelExecutionOutcome",
+    "ModelExecutionRecord",
+    "ModelExecutionResult",
+    "ModelExecutor",
     "ModelProvider",
     "ModelProviderConfig",
     "ModelProviderKind",
+    "ModelTaskResult",
     "OllamaModelProvider",
     "OpenAICompatibleModelProvider",
+    "OrchestrationError",
+    "ReasoningError",
     "UnsupportedModelProviderError",
     "create_model_provider",
 ]
