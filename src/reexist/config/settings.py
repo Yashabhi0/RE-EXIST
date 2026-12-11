@@ -111,9 +111,7 @@ class ReexistSettings(ReexistBaseModel):
         return Path(raw) if raw else storage_dir / _DEFAULT_DB_FILENAME
 
     @staticmethod
-    def _resolve_budget(
-        source: Mapping[str, str], paid_allowed: bool
-    ) -> InvestigationBudget:
+    def _resolve_budget(source: Mapping[str, str], paid_allowed: bool) -> InvestigationBudget:
         """Build budget defaults from REEXIST_MAX_* overrides with actionable errors."""
         data: dict[str, Any] = {
             "allow_paid_providers": paid_allowed,

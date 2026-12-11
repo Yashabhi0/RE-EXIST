@@ -119,9 +119,7 @@ class AgentOrchestrator:
         except asyncio.CancelledError:
             return self._partial_result_from_cancellation(request, foundation="BEFORELIFE")
         except Exception as exc:
-            return self._failed_result_from_exception(
-                request, exc, foundation="BEFORELIFE"
-            )
+            return self._failed_result_from_exception(request, exc, foundation="BEFORELIFE")
 
     async def _route_afterlife(
         self,
@@ -141,9 +139,7 @@ class AgentOrchestrator:
         except asyncio.CancelledError:
             return self._partial_result_from_cancellation(request, foundation="AFTERLIFE")
         except Exception as exc:
-            return self._failed_result_from_exception(
-                request, exc, foundation="AFTERLIFE"
-            )
+            return self._failed_result_from_exception(request, exc, foundation="AFTERLIFE")
 
     async def _route_explore(
         self,

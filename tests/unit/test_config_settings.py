@@ -160,9 +160,7 @@ def test_truthy_values_accept_various_forms():
     }
 
     for truthy in ("1", "true", "YES", "On"):
-        settings = ReexistSettings.from_env(
-            {**base, "REEXIST_ALLOW_PAID_PROVIDERS": truthy}
-        )
+        settings = ReexistSettings.from_env({**base, "REEXIST_ALLOW_PAID_PROVIDERS": truthy})
         assert settings.paid_providers_allowed is True
 
     with pytest.raises(ConfigurationError):

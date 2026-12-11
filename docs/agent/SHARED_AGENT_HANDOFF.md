@@ -70,11 +70,12 @@ from reexist.models import InvestigationBudget
 
 budget = InvestigationBudget(max_requests=20, max_tokens=50_000)
 tracker = RequestBudgetTracker.from_investigation_budget(budget)
-provider = create_model_provider(ModelProviderConfig())          # offline test provider
+provider = create_model_provider(ModelProviderConfig())  # offline test provider
 executor = MockModelExecutor(response_text="deterministic output")
 
 runtime = AgentRuntime(
-    provider, executor,
+    provider,
+    executor,
     request_tracker=tracker,
     max_tokens=budget.max_tokens,
 )
@@ -128,11 +129,14 @@ Every `ReasoningResult` carries an `EpistemicTag`:
 from pydantic import BaseModel, Field
 from reexist.agent.reasoning import DeterministicReasoningStage
 
+
 class MyInput(BaseModel):
     text: str
 
+
 class MyOutput(BaseModel):
     word_count: int
+
 
 class WordCountStage(DeterministicReasoningStage[MyInput, MyOutput]):
     def __init__(self):
@@ -196,6 +200,7 @@ contract (`Callable[[InvestigationRequest], AbstractAsyncContextManager[Beforeli
 from contextlib import asynccontextmanager
 from reexist.beforelife import open_beforelife_pipeline, BeforelifePipeline
 from reexist.models import InvestigationRequest
+
 
 @asynccontextmanager
 async def beforelife_factory(request: InvestigationRequest):
@@ -307,6 +312,7 @@ test — if one is added, it should assert:
 
 ```python
 import ast, pathlib
+
 src = pathlib.Path("src/reexist/agent/orchestrator.py").read_text()
 tree = ast.parse(src)
 for node in ast.walk(tree):
