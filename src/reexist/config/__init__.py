@@ -4,5 +4,11 @@ Loads environment settings, API credentials (when configured), and
 optional developer constraints without requiring paid services.
 
 Owner: Shared.
-Status: Foundation stub (implementation scheduled in Phase P02/P07).
+Status: Environment settings implemented (B11.05): provider selection
+with paid-provider opt-in gating, budget defaults, storage paths, and
+credential-free redacted summaries.
 """
+
+from reexist.config.settings import ConfigurationError, ReexistSettings
+
+__all__ = ["ConfigurationError", "ReexistSettings"]
