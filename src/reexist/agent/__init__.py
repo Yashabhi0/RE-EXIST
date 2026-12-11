@@ -35,6 +35,14 @@ from reexist.agent.providers import (
     OpenAICompatibleModelProvider,
     create_model_provider,
 )
+from reexist.agent.reasoning import (
+    DeterministicReasoningStage,
+    EpistemicTag,
+    ReasoningResult,
+    ReasoningStage,
+    ReasoningTask,
+    UntrustedTextSanitizer,
+)
 from reexist.agent.runtime import (
     AgentRuntime,
     MockModelExecutor,
@@ -54,6 +62,8 @@ __all__ = [
     "AgentRuntime",
     "AgentRuntimeError",
     "BaseModelProvider",
+    "DeterministicReasoningStage",
+    "EpistemicTag",
     "GroqModelProvider",
     "MissingProviderCredentialError",
     "MockModelExecutor",
@@ -72,6 +82,10 @@ __all__ = [
     "OpenAICompatibleModelProvider",
     "OrchestrationError",
     "ReasoningError",
+    "ReasoningResult",
+    "ReasoningStage",
+    "ReasoningTask",
     "UnsupportedModelProviderError",
+    "UntrustedTextSanitizer",
     "create_model_provider",
 ]
