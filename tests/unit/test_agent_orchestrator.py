@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -425,3 +426,186 @@ async def test_orchestrator_preserves_errors_from_both_foundations():
     )
 
     assert isinstance(result.errors, list)
+
+
+# ---------------------------------------------------------------------------
+# Timestamp-ordering regression tests (CI fix)
+# ---------------------------------------------------------------------------
+
+
+def _make_result(
+    request: InvestigationRequest,
+    mode: InvestigationMode,
+    *,
+    started_at: datetime.datetime,
+    verdict: UnifiedVerdict = UnifiedVerdict.BUILD,
+    confidence: ConfidenceLevel = ConfidenceLevel.HIGH,
+) -> InvestigationResult:
+    """Build a completed InvestigationResult with explicit, controlled timestamps."""
+    return InvestigationResult(
+        request_id=request.request_id,
+        mode=mode,
+        status=InvestigationStatus.COMPLETED,
+        summary=f"{mode.value} completed.",
+        verdict=verdict,
+        confidence=confidence,
+        started_at=started_at,
+        completed_at=started_at,  # completed_at == started_at is the minimum valid value
+    )
+
+
+@pytest.mark.asyncio
+async def test_explore_merged_result_has_valid_timestamp_ordering():
+    """Merged EXPLORE result always satisfies started_at <= completed_at."""
+    orchestrator = AgentOrchestrator()
+    request = InvestigationRequest(
+        mode=InvestigationMode.EXPLORE,
+        objective="Timestamp ordering — EXPLORE",
+    )
+
+    result = await orchestrator.investigate(
+        request,
+        beforelife_factory=mock_beforelife_factory,
+        afterlife_factory=mock_afterlife_factory,
+    )
+
+    assert result.status == InvestigationStatus.COMPLETED
+    assert result.completed_at is not None
+    assert result.started_at <= result.completed_at
+
+
+@pytest.mark.asyncio
+async def test_compare_merged_result_has_valid_timestamp_ordering():
+    """Merged COMPARE result always satisfies started_at <= completed_at."""
+    orchestrator = AgentOrchestrator()
+    request = InvestigationRequest(
+        mode=InvestigationMode.COMPARE,
+        objective="Timestamp ordering — COMPARE",
+    )
+
+    result = await orchestrator.investigate(
+        request,
+        beforelife_factory=mock_beforelife_factory,
+        afterlife_factory=mock_afterlife_factory,
+    )
+
+    assert result.mode == InvestigationMode.COMPARE
+    assert result.status == InvestigationStatus.COMPLETED
+    assert result.completed_at is not None
+    assert result.started_at <= result.completed_at
+
+
+@pytest.mark.asyncio
+async def test_explore_merged_started_at_is_earliest_foundation_start():
+    """Merged started_at equals the earliest of the two foundation start times."""
+    orchestrator = AgentOrchestrator()
+
+    # Two distinct timestamps: BL started earlier than AL.
+    earlier = datetime.datetime(2025, 1, 1, 12, 0, 0, tzinfo=datetime.UTC)
+    later = datetime.datetime(2025, 1, 1, 12, 0, 1, tzinfo=datetime.UTC)
+
+    request = InvestigationRequest(
+        mode=InvestigationMode.EXPLORE,
+        objective="Merge uses earliest started_at",
+    )
+
+    @asynccontextmanager
+    async def early_bl_factory(req: InvestigationRequest) -> AsyncIterator[object]:
+        class P:
+            async def investigate(self, r: InvestigationRequest) -> InvestigationResult:
+                return _make_result(r, InvestigationMode.BEFORELIFE, started_at=earlier)
+
+        yield P()
+
+    @asynccontextmanager
+    async def late_al_factory(req: InvestigationRequest) -> AsyncIterator[object]:
+        class P:
+            async def investigate(self, r: InvestigationRequest) -> InvestigationResult:
+                return _make_result(
+                    r,
+                    InvestigationMode.AFTERLIFE,
+                    started_at=later,
+                    verdict=UnifiedVerdict.REVIVE,
+                    confidence=ConfidenceLevel.MODERATE,
+                )
+
+        yield P()
+
+    result = await orchestrator.investigate(
+        request,
+        beforelife_factory=early_bl_factory,
+        afterlife_factory=late_al_factory,
+    )
+
+    assert result.started_at == earlier
+    assert result.completed_at is not None
+    assert result.completed_at >= earlier
+
+
+@pytest.mark.asyncio
+async def test_explore_merged_started_at_uses_later_when_al_started_earlier():
+    """Merged started_at picks the AFTERLIFE start when it is earlier."""
+    orchestrator = AgentOrchestrator()
+
+    earlier = datetime.datetime(2025, 6, 1, 8, 0, 0, tzinfo=datetime.UTC)
+    later = datetime.datetime(2025, 6, 1, 8, 0, 5, tzinfo=datetime.UTC)
+
+    request = InvestigationRequest(
+        mode=InvestigationMode.EXPLORE,
+        objective="AL started earlier than BL",
+    )
+
+    @asynccontextmanager
+    async def late_bl_factory(req: InvestigationRequest) -> AsyncIterator[object]:
+        class P:
+            async def investigate(self, r: InvestigationRequest) -> InvestigationResult:
+                return _make_result(r, InvestigationMode.BEFORELIFE, started_at=later)
+
+        yield P()
+
+    @asynccontextmanager
+    async def early_al_factory(req: InvestigationRequest) -> AsyncIterator[object]:
+        class P:
+            async def investigate(self, r: InvestigationRequest) -> InvestigationResult:
+                return _make_result(
+                    r,
+                    InvestigationMode.AFTERLIFE,
+                    started_at=earlier,
+                    verdict=UnifiedVerdict.REVIVE,
+                    confidence=ConfidenceLevel.MODERATE,
+                )
+
+        yield P()
+
+    result = await orchestrator.investigate(
+        request,
+        beforelife_factory=late_bl_factory,
+        afterlife_factory=early_al_factory,
+    )
+
+    assert result.started_at == earlier
+    assert result.completed_at is not None
+    assert result.completed_at >= earlier
+
+
+@pytest.mark.asyncio
+async def test_explore_evidence_from_both_foundations_preserved():
+    """EXPLORE merge concatenates the evidence lists from both foundations."""
+    orchestrator = AgentOrchestrator()
+    request = InvestigationRequest(
+        mode=InvestigationMode.EXPLORE,
+        objective="Evidence preservation",
+    )
+
+    # The result objects from mock pipelines carry empty evidence lists by default.
+    # Verify the merge keeps both lists (empty + empty = empty, length 0 from each).
+    result = await orchestrator.investigate(
+        request,
+        beforelife_factory=mock_beforelife_factory,
+        afterlife_factory=mock_afterlife_factory,
+    )
+
+    assert result.status == InvestigationStatus.COMPLETED
+    # Both mock results have no evidence; merged list should also be empty.
+    assert isinstance(result.evidence, list)
+    assert len(result.evidence) == 0  # 0 (BL) + 0 (AL)

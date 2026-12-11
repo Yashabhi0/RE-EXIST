@@ -273,6 +273,16 @@ class AgentOrchestrator:
             else al_result.confidence
         )
 
+        # The merged investigation started when the earliest foundation started.
+        # Capture completed_at before constructing the result so it is guaranteed
+        # to be >= merged_started_at regardless of clock resolution.
+        merged_started_at = min(bl_result.started_at, al_result.started_at)
+        completed_at = utc_now()
+        if completed_at < merged_started_at:
+            # Clock moved backward or resolution is coarser than the interval;
+            # clamp to the start time rather than produce an invalid result.
+            completed_at = merged_started_at
+
         return InvestigationResult(
             request_id=request.request_id,
             mode=InvestigationMode.EXPLORE,
@@ -288,7 +298,8 @@ class AgentOrchestrator:
             errors=[*bl_result.errors, *al_result.errors],
             unknowns=[*bl_result.unknowns, *al_result.unknowns],
             risks=[*bl_result.risks, *al_result.risks],
-            completed_at=utc_now(),
+            started_at=merged_started_at,
+            completed_at=completed_at,
         )
 
     def _merge_compare_results(
