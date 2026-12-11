@@ -12,9 +12,9 @@ This roadmap aligns the Phase 00 engineering foundation with the phases defined 
 | **P00 (PRD)** | Competitive research, feasibility, and scope validation | Pending | Shared |
 | **P01** | Lock shared data contracts and architecture decisions | Pending | Shared |
 | **P02** | Research tools, evidence storage, and provider integrations (GitHub, PyPI, deps.dev, OSV) | Standalone providers verified. Shared integration pending. | Shared / Abhi |
-| **P03-A** | `BEFORELIFE` module (problem discovery, clustering, demand validation, alternatives, MVP) | Pending | Developer B |
-| **P03-B** | `AFTERLIFE` module (repository discovery, dormancy classification, archaeology, license, recovery) | Standalone implemented. Agent integration pending. | Abhi |
-| **P04** | Single-agent orchestration and investigation budget controls | Pending | Developer B / Shared |
+| **P03-A** | `BEFORELIFE` module (problem discovery, clustering, demand validation, alternatives, MVP) | **Completed** (B01–B10) | Developer B |
+| **P03-B** | `AFTERLIFE` module (repository discovery, dormancy classification, archaeology, license, recovery) | **Completed** (A01–A16). Agent integration via `AgentOrchestrator` ready. | Abhi |
+| **P04** | Single-agent orchestration and investigation budget controls | **Foundation complete** (B11.01–B11.05): provider config, runtime, reasoning abstractions, orchestrator, env settings. LLM binding (B12) pending. | Developer B / Shared |
 | **P05** | Cross-lifecycle intelligence and strategy comparison (`EXPLORE`, `COMPARE`) | Pending | Shared |
 | **P06** | Opportunity scoring, confidence evaluation, and dossier generation | Pending | Developer B / Shared |
 | **P07** | Full `reexist` CLI, local SQLite persistence, and user feedback loop | AFTERLIFE CLI and storage implemented. Shared CLI remains pending. | Abhi |
