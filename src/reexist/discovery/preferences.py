@@ -14,10 +14,23 @@ def unique(values: list[str]) -> list[str]:
     return list(labels.values())
 
 
-def resolve(profile: DiscoveryPreferences, **overrides: list[str] | None) -> DiscoveryPreferences:
+def resolve(
+    profile: DiscoveryPreferences,
+    *,
+    no_saved_exclusions: bool = False,
+    **overrides: list[str] | None,
+) -> DiscoveryPreferences:
     data = profile.model_dump(include=set(DiscoveryPreferences.model_fields))
     for key, value in data.items():
-        if isinstance(value, list):
+        if key in {"excluded_domains", "excluded_opportunities"}:
+            values = unique(([] if no_saved_exclusions else value) + (overrides.get(key) or []))
+            if key == "excluded_domains":
+                labels: dict[str, str] = {}
+                for label in values:
+                    labels.setdefault(normalized(label), label)
+                values = list(labels.values())
+            data[key] = values
+        elif isinstance(value, list):
             data[key] = unique(overrides.get(key) or value)
     return DiscoveryPreferences.model_validate(data)
 
@@ -78,10 +91,20 @@ def relevance(
     return points, reasons
 
 
+_TOPIC_ALIASES = {"game": "gaming", "games": "gaming", "video games": "gaming"}
+
+
 def exclusion(
-    p: DiscoveryPreferences, identity: str, content: str, topics: list[str]
+    p: DiscoveryPreferences,
+    identity: str,
+    content: str,
+    topics: list[str],
+    *,
+    repository_topics: bool = True,
 ) -> tuple[bool, str]:
     tags = {normalized(t) for t in topics}
+    if repository_topics:
+        tags.update(_TOPIC_ALIASES[tag] for tag in tags.intersection(_TOPIC_ALIASES))
     uncertain = ""
     for kind, terms in (("domain", p.excluded_domains), ("opportunity", p.excluded_opportunities)):
         for label in terms:

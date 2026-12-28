@@ -21,12 +21,22 @@ from reexist.runtime import InvestigationRuntime
 
 
 def register_preferences(parser: argparse.ArgumentParser) -> None:
-    for name in ("domain", "interest", "exclude-domain"):
+    for name in ("domain", "interest"):
         parser.add_argument(
             "--" + name,
             action="append",
             help="Replace this profile field for one run (repeatable).",
         )
+    parser.add_argument(
+        "--exclude-domain",
+        action="append",
+        help="Add to saved domain exclusions for this run (repeatable).",
+    )
+    parser.add_argument(
+        "--no-saved-exclusions",
+        action="store_true",
+        help="Ignore saved domain and opportunity exclusions for this run.",
+    )
     parser.set_defaults(guided=True)
 
 

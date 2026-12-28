@@ -435,7 +435,14 @@ class BeforelifeDiscoveryService:
                             topics_by_repo[key] = resolved
                         unavailable = topics_by_repo[key] is None
                         topics = topics_by_repo[key] or []
-                blocked, note = exclusion(prefs, slug, content, topics)
+                blocked, note = exclusion(
+                    prefs,
+                    slug,
+                    content,
+                    topics,
+                    repository_topics=item.source_type
+                    in (SourceType.GITHUB_ISSUE, SourceType.GITHUB_DISCUSSION),
+                )
                 if unavailable:
                     note = "Domain exclusion unknown: repository topics unavailable."
                 if blocked or item.title.casefold() in {

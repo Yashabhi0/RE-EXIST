@@ -286,3 +286,81 @@ def test_cluster_alignment_before_volume():
     ]
     groups = ProblemClusterer().cluster(rows, objective="python lockfile drift")
     assert groups[0].cluster.canonical_title == "Lockfile drift"
+
+
+@pytest.mark.parametrize("topic", ["game", "games", "video-games", "Video_Games"])
+def test_repository_topic_aliases(topic):
+    from reexist.discovery.preferences import exclusion
+
+    assert exclusion(PREFS, "org/tool", "", [topic])[0]
+    assert not exclusion(PREFS, "org/tool", topic, ["game-theory"])[0]
+    assert exclusion(PREFS, "org/tool", "gaming", [])[1].startswith("Uncertain")
+
+
+@pytest.mark.parametrize("ignore", [False, True])
+def test_cli_exclusion_merge(tmp_path, monkeypatch, ignore):
+    from reexist.cli.app import run_cli
+    from reexist.memory import SQLiteDatabase
+    from reexist.memory.profile import get_profile
+
+    path = tmp_path / "local.db"
+    base = ["--db-path", str(path), "--json"]
+    assert (
+        run_cli(
+            [
+                *base,
+                "profile",
+                "set",
+                "--exclude-domain",
+                "Gaming",
+                "--exclude-domain",
+                "video-games",
+                "--exclude-opportunity",
+                "org/tool",
+                "--language",
+                "Python",
+            ]
+        )
+        == 0
+    )
+    calls = []
+
+    def capture(args, *, github, request):
+        calls.append(request.preferences)
+        return 0
+
+    monkeypatch.setattr("reexist.cli.app._handle_research", capture)
+    flags = ["--no-saved-exclusions"] if ignore else []
+    assert (
+        run_cli(
+            [
+                *base,
+                "explore",
+                "CI tools",
+                "--exclude-domain",
+                "video games",
+                "--exclude-domain",
+                "CI",
+                "--exclude-domain",
+                "ci",
+                "--language",
+                "Rust",
+                *flags,
+            ]
+        )
+        == 0
+    )
+    prefs = calls[0]
+    assert prefs.excluded_domains == (
+        ["video games", "CI"] if ignore else ["Gaming", "video-games", "CI"]
+    )
+    assert prefs.excluded_opportunities == ([] if ignore else ["org/tool"])
+    assert prefs.languages == ["Rust"]
+    db = SQLiteDatabase(path)
+    try:
+        saved = get_profile(db)
+        assert saved.excluded_domains == ["Gaming", "video-games"]
+        assert saved.excluded_opportunities == ["org/tool"]
+        assert saved.languages == ["Python"]
+    finally:
+        db.close()

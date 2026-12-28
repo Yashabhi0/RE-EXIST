@@ -88,7 +88,7 @@ uv run reexist --help
 
 On the first interactive discovery, answer six skippable questions. RE:EXIST
 saves one local profile for both foundations and continues the command.
-Review or change it at any time. Repeated options on discovery replace the
+Review or change it at any time. Repeated language, domain and interest options replace the
 corresponding field for that run. Saved languages guide ranking. An explicit
 AFTERLIFE language filters repositories.
 
@@ -138,7 +138,7 @@ uv run mypy src
 uv build
 ```
 
-Optional environment overrides can be placed in `.env` (copied from `.env.example`). Never commit `.env` or credentials.
+Export optional overrides from `.env.example` in your shell. Never commit `.env` or credentials.
 
 ## Architecture & Module Ownership
 
@@ -194,3 +194,12 @@ creating a new default. If the default is absent, RE:EXIST copies
 `./data/reexist.sqlite3` with SQLite backup and reports the migration on
 stderr. The original survives. An existing destination always wins. Open
 another legacy copy explicitly with `reexist --db-path ./data/reexist.sqlite3 profile show`.
+
+## One-run exclusions
+
+Repeated `--exclude-domain` values merge with saved exclusions. Use
+`reexist explore "CI tools" --no-saved-exclusions --exclude-domain gaming`
+to ignore saved domains and excluded opportunities for one run while
+applying the supplied exclusion. Your profile stays intact. The gaming
+exclusion also covers repository topics `game`, `games` and `video-games`.
+Free text retains the usual uncertainty rules.
