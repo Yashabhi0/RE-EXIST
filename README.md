@@ -177,3 +177,20 @@ RE:EXIST uses one repository, one product, and one reasoning agent. `BEFORELIFE`
 ## License
 
 No open-source license has been selected yet (`LICENSE` is not present in the repository). Licensing will be finalized by the maintainers prior to initial public release.
+
+## Local profile and history
+
+The CLI uses `--db-path` before the command, then `REEXIST_DB_PATH`, then
+the per-user SQLite database. Set environment variables in the shell.
+RE:EXIST does not automatically load `.env`.
+
+- Windows uses `%LOCALAPPDATA%/reexist/reexist.sqlite3`.
+- macOS uses `~/Library/Application Support/reexist/reexist.sqlite3`.
+- Linux uses `$XDG_DATA_HOME/reexist/reexist.sqlite3`, defaulting to
+  `~/.local/share/reexist/reexist.sqlite3`.
+
+To import the legacy database, launch from its project directory before
+creating a new default. If the default is absent, RE:EXIST copies
+`./data/reexist.sqlite3` with SQLite backup and reports the migration on
+stderr. The original survives. An existing destination always wins. Open
+another legacy copy explicitly with `reexist --db-path ./data/reexist.sqlite3 profile show`.

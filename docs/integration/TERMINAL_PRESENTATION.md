@@ -22,7 +22,7 @@ topic to discovery. Discovery uses GitHub search metadata and includes the last 
 date where GitHub supplied one. Inspect to classify maintenance and see the
 preliminary recovery strategy and rationale where evidence supports it.
 
-History uses `REEXIST_DB_PATH` or `./data/reexist.sqlite3` by default. Pass
+History uses `REEXIST_DB_PATH` or the per-user database by default. Pass
 `--db-path` before the command to use another database. Interactive deletion
 asks on stderr and defaults to keeping the record. Use `--yes` in interactive
 automation. A non-interactive invocation retains immediate deletion.

@@ -30,18 +30,16 @@ from reexist.cli.product import (
     run_research,
 )
 from reexist.cli.profile_commands import register_profile, resolve_cli, run_profile
+from reexist.config.settings import resolve_db_path
 from reexist.intelligence.github import GitHubClient, GitHubConfig
 from reexist.intelligence.github.models import parse_repo_slug
 from reexist.memory import InvestigationRepository, SQLiteDatabase
+from reexist.memory.database import migrate_legacy_database
 from reexist.memory.profile import ProfileError
 from reexist.models import InvestigationMode, InvestigationRequest
 
 PipelineFactory = Callable[[GitHubClient], AfterlifePipeline]
 DiscoveryFactory = Callable[[GitHubClient], RepositoryDiscoveryService]
-
-
-def _default_db_path() -> Path:
-    return Path(os.getenv("REEXIST_DB_PATH", "./data/reexist.sqlite3"))
 
 
 class ReexistParser(argparse.ArgumentParser):
@@ -82,8 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--db-path",
         type=Path,
-        default=_default_db_path(),
-        help="Path to local SQLite database (default: REEXIST_DB_PATH or ./data/reexist.sqlite3).",
+        default=None,
+        help="Path to local SQLite database (default: REEXIST_DB_PATH or user data directory).",
     )
     parser.add_argument(
         "--json",
@@ -215,6 +213,16 @@ def _print_error(message: str, *, json_output: bool, stdout: bool = False) -> No
         make_console(stderr=True).print(text(f"Error: {message}", style="error"))
 
 
+def _prepare_storage(args: argparse.Namespace) -> None:
+    default_location = args.db_path is None and not os.getenv("REEXIST_DB_PATH", "").strip()
+    args.db_path = resolve_db_path(args.db_path)
+    if default_location and migrate_legacy_database(args.db_path):
+        print(
+            f"Migrated database to {terminal_text(str(args.db_path))}. Original kept.",
+            file=sys.stderr,
+        )
+
+
 def run_cli(
     argv: Sequence[str] | None = None,
     *,
@@ -233,6 +241,8 @@ def run_cli(
         return 0
 
     try:
+        if args.command != "afterlife" or getattr(args, "agent", False) or guided_output:
+            _prepare_storage(args)
         if getattr(args, "guided", False):
             args.preferences = resolve_cli(args)
         if args.command == "config":
@@ -380,6 +390,7 @@ async def _handle_afterlife(
         )
         return 2
     if sub in {"investigate", "inspect"}:
+        _prepare_storage(args)
         return await run_investigate_command(
             args,
             config=cfg,

@@ -242,7 +242,7 @@ result = await orchestrator.investigate(
 | `REEXIST_LLM_API_KEY` | API credential (stored as `SecretStr`) | None |
 | `GROQ_API_KEY` | Groq fallback credential | None |
 | `REEXIST_ALLOW_PAID_PROVIDERS` | Opt-in for credential-requiring providers | `false` |
-| `REEXIST_STORAGE_DIR` | Base directory for SQLite and artefacts | `./data` |
+| `REEXIST_STORAGE_DIR` | Settings override for artefact directory | user data directory |
 | `REEXIST_DB_PATH` | Explicit database path | `{STORAGE_DIR}/reexist.sqlite3` |
 | `REEXIST_MAX_DURATION_SECONDS` | Budget override | `300` |
 | `REEXIST_MAX_REQUESTS` | Budget override | `50` |
