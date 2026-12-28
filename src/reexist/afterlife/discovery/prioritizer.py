@@ -274,6 +274,11 @@ def filter_and_prioritize_candidates(
                 f"{repo.name} {repo.description or ''}",
                 repo.topics,
             )
+            if blocked and repo.full_name.casefold() in {
+                target.casefold() for target in request.target_repositories
+            }:
+                blocked = False
+                note = f"Warning: explicitly selected {repo.full_name} overrides exclusion. {note}"
             if note:
                 evals.append(
                     FilterEvaluation(

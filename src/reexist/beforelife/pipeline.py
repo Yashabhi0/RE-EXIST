@@ -305,8 +305,10 @@ class BeforelifePipeline:
                     sol_res = await self._solution_discovery.discover(
                         primary.cluster.canonical_title,
                         investigation_id=inv_id,
+                        preferences=request.preferences,
                         language=lang,
                     )
+                    unknowns.extend(sol_res.uncertainties)
                     solutions = sol_res.solutions
                     sol_evidence = sol_res.evidence
                     errors.extend(sol_res.errors)

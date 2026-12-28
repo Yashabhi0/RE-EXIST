@@ -82,3 +82,11 @@ learning goals, complexity and experience are preferences. Exact topic or
 issue tag matches to excluded domains and exact excluded repository slugs or
 problem titles remove candidates. Text mentions alone get an uncertainty note.
 Selected search terms and language tags are sent to the relevant search providers.
+
+Explicit `explore --repository owner/name` takes precedence over a profile
+exclusion and reports a warning. Ordinary GitHub issue discovery checks
+repository topics after source searches. It caches each owner/repository
+lookup for the batch, up to the per-source limit (at most 15 repositories)
+and the remaining GitHub budget. Missing metadata leaves the candidate
+visible with an unknown exclusion status. Issue labels cannot establish
+repository membership in an excluded domain.
