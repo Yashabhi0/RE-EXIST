@@ -44,7 +44,7 @@ _CONSEQUENCE_CUES = (
 )
 
 
-def _assess_reliability(candidate: DiscoveryCandidate) -> EvidenceReliability:
+def assess_reliability(candidate: DiscoveryCandidate) -> EvidenceReliability:
     if candidate.source_type in {SourceType.GITHUB_ISSUE, SourceType.GITHUB_DISCUSSION}:
         return EvidenceReliability.HIGH
     if candidate.source_type == SourceType.FORUM:
@@ -133,7 +133,7 @@ class ObservationExtractor:
             claim=cleaned_title,
             extract=cleaned_body[:5000],
             epistemic_status=ClaimEpistemicStatus.VERIFIED_OBSERVATION,
-            reliability=_assess_reliability(candidate),
+            reliability=assess_reliability(candidate),
             metadata=candidate.to_source_metadata(),
         )
 

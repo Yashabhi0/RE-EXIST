@@ -207,3 +207,82 @@ async def test_outgoing_search_terms(mode, monkeypatch, tmp_path):
         assert not any(
             word in query.lower() for word in ("discover", "matching", "synthesized", "report(s)")
         ), query
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("titles", "expected"),
+    [
+        (
+            ["Rewrite engine in Rust", "Python lockfile drift breaks installs"],
+            "Python lockfile drift breaks installs",
+        ),
+        (["Rust rewrite", "Lockfile drift in CI"], "Lockfile drift in CI"),
+        (["Rust rewrite"], None),
+        (["Lockfile drift on Linux", "Rust lockfile drift"], "Rust lockfile drift"),
+        (["Rust lockfile tooling", "Lockfile drift in CI"], "Lockfile drift in CI"),
+    ],
+)
+async def test_query_first_headline(titles, expected):
+    def fixture(request):
+        if request.url.path == "/search/issues":
+            base = provider(request).json()["items"][0]
+            items = [
+                dict(
+                    base,
+                    id=i,
+                    title=title,
+                    body=(
+                        "Rust " * 200 + "Python lockfile drift in passing"
+                        if "rewrite" in title.lower()
+                        else "Build fails in CI with version problems"
+                    ),
+                )
+                for i, title in enumerate(titles, 1)
+            ]
+            return httpx.Response(
+                200, json=dict(total_count=len(items), items=items, incomplete_results=False)
+            )
+        return httpx.Response(
+            200, json={"hits": [], "items": [], "total_count": 0, "incomplete_results": False}
+        )
+
+    result = await InvestigationRuntime(
+        web_search=False, transports=lambda _: httpx.MockTransport(fixture)
+    ).investigate(
+        InvestigationRequest(
+            mode="beforelife",
+            objective="python lockfile drift",
+            preferences={"interests": ["Rust"]},
+            budget={"max_candidates": 1},
+        ),
+        persist=False,
+    )
+    if expected:
+        assert result.beforelife_assessment.primary_cluster.canonical_title == expected
+    else:
+        assert not result.beforelife_assessment
+        assert result.verdict not in ("build", "prototype")
+        assert "sufficiently relevant" in result.model_dump_json()
+
+
+def test_cluster_alignment_before_volume():
+    from reexist.beforelife.clustering.clusterer import ProblemClusterer
+    from reexist.beforelife.discovery.models import ProblemObservation
+
+    record = problem_result().evidence[0]
+    rows = [
+        ProblemObservation(
+            title=title,
+            strategy="github_issue",
+            problem_description=title + " causes errors",
+            source_evidence=record.model_copy(
+                update={"evidence_id": str(i), "source_url": f"https://example.org/{i}"}
+            ),
+        )
+        for i, title in enumerate(
+            ["Lockfile parser truncation", "Lockfile parser corruption", "Lockfile drift"]
+        )
+    ]
+    groups = ProblemClusterer().cluster(rows, objective="python lockfile drift")
+    assert groups[0].cluster.canonical_title == "Lockfile drift"

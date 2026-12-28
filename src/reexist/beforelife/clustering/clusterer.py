@@ -11,6 +11,7 @@ from reexist.beforelife.clustering.deduplicator import (
     normalize_tokens,
 )
 from reexist.beforelife.discovery.models import ProblemObservation
+from reexist.discovery.preferences import normalized
 from reexist.models import ProblemCluster, ReexistBaseModel
 
 _STOPWORDS = frozenset(
@@ -76,6 +77,16 @@ _STOPWORDS = frozenset(
 )
 
 
+def query_alignment(objective: str, title: str, body: str) -> tuple[int, int]:
+    """Require title overlap. Body coverage can only break title ties."""
+    tokens = set(normalized(objective).split())
+    terms = tokens - _STOPWORDS or tokens
+    hits = terms.intersection(normalized(title).split())
+    if not hits:
+        return (0, 0)
+    return len(hits), len((terms - hits).intersection(normalized(body).split()))
+
+
 def _meaningful_tokens(obs: ProblemObservation) -> set[str]:
     raw = normalize_tokens(f"{obs.title} {obs.problem_description}")
     return {tok for tok in raw if len(tok) >= 3 and tok not in _STOPWORDS}
@@ -113,11 +124,19 @@ class ProblemClusterer:
         self._min_shared_tokens = min_shared_tokens
         self._deduplicator = deduplicator or ObservationDeduplicator()
 
-    def cluster(self, observations: list[ProblemObservation]) -> list[ClusteredProblemGroup]:
+    def cluster(
+        self, observations: list[ProblemObservation], *, objective: str = ""
+    ) -> list[ClusteredProblemGroup]:
         """Deduplicate then group observations into ranked ClusteredProblemGroups."""
         if not observations:
             return []
 
+        if objective:
+            observations = sorted(
+                observations,
+                key=lambda obs: query_alignment(objective, obs.title, obs.problem_description),
+                reverse=True,
+            )
         dedup = self._deduplicator.deduplicate(observations)
         groups: list[tuple[list[ProblemObservation], set[str], list[float]]] = []
 
@@ -185,7 +204,13 @@ class ProblemClusterer:
             )
 
         result.sort(
-            key=lambda g: (g.cluster.independent_source_count, len(g.observations)),
+            key=lambda g: (
+                query_alignment(
+                    objective, g.cluster.canonical_title, g.observations[0].problem_description
+                ),
+                g.cluster.independent_source_count,
+                len(g.observations),
+            ),
             reverse=True,
         )
         return result
