@@ -8,6 +8,7 @@ from uuid import uuid4
 from pydantic import AnyHttpUrl, Field, TypeAdapter
 
 from reexist.beforelife.intelligence import BeforelifeIntelligenceGateway
+from reexist.discovery.preferences import DiscoveryPreferences, exclusion
 from reexist.intelligence.github import GitHubRepository
 from reexist.models import (
     AlternativeSolution,
@@ -55,6 +56,7 @@ def _infer_solution_type(description: str, *, is_pypi: bool = False) -> Solution
 class SolutionDiscoveryResult(ReexistBaseModel):
     """Normalized existing solutions, supporting evidence, and provider diagnostics."""
 
+    uncertainties: list[str] = Field(default_factory=list)
     solutions: list[AlternativeSolution] = Field(default_factory=list)
     evidence: list[EvidenceRecord] = Field(default_factory=list)
     errors: list[InvestigationError] = Field(default_factory=list)
@@ -78,6 +80,7 @@ class SolutionDiscoveryService:
         query: str,
         *,
         investigation_id: str,
+        preferences: DiscoveryPreferences | None = None,
         language: str | None = None,
         candidate_packages: list[str] | None = None,
         max_results: int = 8,
@@ -90,16 +93,35 @@ class SolutionDiscoveryService:
         errors: list[InvestigationError] = []
         completed_stages: list[str] = []
         incomplete_stages: list[str] = []
+        uncertainties: list[str] = []
         seen_names: set[str] = set()
 
         # 1. GitHub Repository Search
         if self._intelligence is not None and self._intelligence.github is not None:
             repo_res, repo_errs = await self._intelligence.search_repositories(
-                query, language=language, max_results=max_results
+                query,
+                language=language,
+                max_results=min(100, max_results * 2)
+                if preferences
+                and (preferences.excluded_domains or preferences.excluded_opportunities)
+                else max_results,
             )
             errors.extend(repo_errs)
             if repo_res is not None:
-                for repo in repo_res.items[:max_results]:
+                for repo in repo_res.items:
+                    if len(solutions) >= max_results:
+                        break
+                    if preferences:
+                        blocked, note = exclusion(
+                            preferences,
+                            repo.full_name,
+                            f"{repo.name} {repo.description or ''}",
+                            repo.topics,
+                        )
+                        if blocked:
+                            continue
+                        if note:
+                            uncertainties.append(f"{repo.full_name}: {note}")
                     desc = (repo.description or repo.full_name).strip()
                     status = _infer_repo_maintenance(repo, now=now)
                     ev = EvidenceRecord(
@@ -234,6 +256,7 @@ class SolutionDiscoveryService:
                 completed_stages.append("web_alternatives")
 
         return SolutionDiscoveryResult(
+            uncertainties=uncertainties,
             solutions=solutions[:max_results],
             evidence=evidence,
             errors=errors,

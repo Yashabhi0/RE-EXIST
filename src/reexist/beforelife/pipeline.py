@@ -24,6 +24,7 @@ from reexist.agent.reasoning import EpistemicTag, ReasoningResult, ReasoningTask
 from reexist.agent.runtime import AgentRuntime
 from reexist.beforelife.adversarial import AdversarialValidationResult, AdversarialValidator
 from reexist.beforelife.clustering import ClusteredProblemGroup, ProblemClusterer
+from reexist.beforelife.clustering.clusterer import query_alignment
 from reexist.beforelife.demand import DemandValidator
 from reexist.beforelife.discovery import (
     BeforelifeDiscoveryService,
@@ -32,6 +33,7 @@ from reexist.beforelife.discovery import (
     ProblemObservation,
     StackExchangeForumAdapter,
 )
+from reexist.beforelife.discovery.extractor import assess_reliability
 from reexist.beforelife.feasibility import CreationFeasibilityAnalyzer, CreationFeasibilityResult
 from reexist.beforelife.gaps import CompetitiveGapAnalyzer
 from reexist.beforelife.intelligence import BeforelifeIntelligenceGateway
@@ -47,6 +49,7 @@ from reexist.models import (
     DemandAssessment,
     ErrorSeverity,
     EvidenceRecord,
+    EvidenceReliability,
     FeasibilityStatus,
     InvestigationError,
     InvestigationMode,
@@ -273,15 +276,33 @@ class BeforelifePipeline:
                     budget_exhausted = True
                 if batch.partial_info.is_partial:
                     incomplete_stages.extend(batch.partial_info.incomplete_stages)
+                # Stable ties retain discovery preference order. A body-only hit never qualifies.
+                quality = {
+                    EvidenceReliability.HIGH: 3,
+                    EvidenceReliability.MODERATE: 2,
+                    EvidenceReliability.LOW: 1,
+                }
+                ranked = []
+                seen = set()
+                for item in batch.candidates:
+                    alignment = query_alignment(request.objective, item.title, item.raw_text)
+                    if not alignment[0] or item.candidate_id in seen:
+                        continue
+                    seen.add(item.candidate_id)
+                    ranked.append((alignment, quality.get(assess_reliability(item), 0), item))
+                ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
                 observations = self._extractor.extract_many(
-                    batch.candidates[: request.budget.max_candidates], investigation_id=inv_id
+                    [row[2] for row in ranked[: request.budget.max_candidates]],
+                    investigation_id=inv_id,
                 )
                 for obs in observations:
                     unknowns.extend(obs.uncertainties)
                 completed_stages.append("problem_discovery")
 
                 if not observations:
-                    unknowns.append("No problem observations discovered for the given objective.")
+                    unknowns.append(
+                        "No sufficiently relevant candidate was found for the given objective."
+                    )
                     return _build_output(
                         is_partial=bool(errors or incomplete_stages),
                         reason="No problem observations discovered."
@@ -290,7 +311,7 @@ class BeforelifePipeline:
                     )
 
                 # BL-02: Clustering & Deduplication
-                clusters = self._clusterer.cluster(observations)
+                clusters = self._clusterer.cluster(observations, objective=request.objective)
                 completed_stages.append("problem_clustering")
                 primary = clusters[0]
                 unknowns.extend(primary.uncertainties)
@@ -305,8 +326,10 @@ class BeforelifePipeline:
                     sol_res = await self._solution_discovery.discover(
                         primary.cluster.canonical_title,
                         investigation_id=inv_id,
+                        preferences=request.preferences,
                         language=lang,
                     )
+                    unknowns.extend(sol_res.uncertainties)
                     solutions = sol_res.solutions
                     sol_evidence = sol_res.evidence
                     errors.extend(sol_res.errors)

@@ -13,6 +13,7 @@ internal is imported here.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,33 @@ from reexist.agent.exceptions import AgentError
 from reexist.models import InvestigationBudget, ReexistBaseModel
 
 _TRUTHY = {"1", "true", "yes", "on"}
-_DEFAULT_STORAGE_DIR = "./data"
+
 _DEFAULT_DB_FILENAME = "reexist.sqlite3"
+
+
+def resolve_db_path(explicit: Path | None = None, env: Mapping[str, str] | None = None) -> Path:
+    """Resolve a database path without opening storage or reading a dotenv file."""
+    source = os.environ if env is None else env
+    if explicit is not None:
+        return explicit
+    if raw := source.get("REEXIST_DB_PATH", "").strip():
+        return Path(raw)
+    if env is not None and (storage := source.get("REEXIST_STORAGE_DIR", "").strip()):
+        return Path(storage) / _DEFAULT_DB_FILENAME
+    if env is not None and not any(
+        source.get(k) for k in ("HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME")
+    ):
+        # Preserve the standalone settings API for a caller-supplied isolated environment.
+        return Path("data") / _DEFAULT_DB_FILENAME
+    if sys.platform == "win32":
+        base = Path(source.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(source.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        if not base.is_absolute():
+            base = Path.home() / ".local" / "share"
+    return base / "reexist" / _DEFAULT_DB_FILENAME
 
 
 class ConfigurationError(AgentError):
@@ -79,8 +105,8 @@ class ReexistSettings(ReexistBaseModel):
                 code="MISSING_PROVIDER_CREDENTIAL",
             )
 
-        storage_dir = cls._resolve_storage_dir(source)
-        db_path = cls._resolve_db_path(source, storage_dir)
+        db_path = resolve_db_path(env=env)
+        storage_dir = Path(source.get("REEXIST_STORAGE_DIR", "").strip() or db_path.parent)
         budget = cls._resolve_budget(source, paid_allowed)
 
         return cls(
@@ -99,16 +125,6 @@ class ReexistSettings(ReexistBaseModel):
     @staticmethod
     def _parse_bool(raw: str) -> bool:
         return raw.strip().lower() in _TRUTHY
-
-    @staticmethod
-    def _resolve_storage_dir(source: Mapping[str, str]) -> Path:
-        raw = source.get("REEXIST_STORAGE_DIR", "").strip()
-        return Path(raw) if raw else Path(_DEFAULT_STORAGE_DIR)
-
-    @staticmethod
-    def _resolve_db_path(source: Mapping[str, str], storage_dir: Path) -> Path:
-        raw = source.get("REEXIST_DB_PATH", "").strip()
-        return Path(raw) if raw else storage_dir / _DEFAULT_DB_FILENAME
 
     @staticmethod
     def _resolve_budget(source: Mapping[str, str], paid_allowed: bool) -> InvestigationBudget:

@@ -12,7 +12,7 @@ reexist config --json
 ```
 
 Dependencies come from the configured package index or from the local
-cache. Database writes default to `./data/reexist.sqlite3`. Provide
+cache. Database writes default to the per-user database. Provide
 `--db-path` before the subcommand to choose a different file. Preserve a
 copy of important data before testing a new version. Startup migrates an
 existing database through the versioned schema.

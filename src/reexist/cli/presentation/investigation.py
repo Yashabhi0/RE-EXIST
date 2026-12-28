@@ -8,7 +8,7 @@ from reexist.afterlife.investigation.models import (
     AfterlifeCandidateReport,
     AfterlifeInvestigationOutput,
 )
-from reexist.cli.presentation import fields, panel, status_text, text
+from reexist.cli.presentation import fields, panel, status_text, summary_text, text
 from reexist.cli.presentation.errors import issue_text
 from reexist.models import InvestigationMode, InvestigationResult
 
@@ -102,7 +102,7 @@ def render_investigation(
     rows: list[tuple[str, RenderableType]] = [
         ("Investigation ID", text(result.investigation_id)),
         ("Status", status_text(result.status.value)),
-        ("Summary", text(result.summary)),
+        ("Summary", summary_text(result.summary)),
     ]
     if repository is not None:
         rows.insert(0, ("Repository", text(repository, style="bold")))

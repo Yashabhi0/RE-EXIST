@@ -17,6 +17,7 @@ from reexist.agent.problem_hypothesis import repository_problem_hypothesis
 from reexist.agent.repository_relationships import assess_repository_relationship
 from reexist.agent.repository_search import ProblemRepositorySearch, validated_problem
 from reexist.beforelife.surviving_problem import assess_surviving_demand, surviving_demand_request
+from reexist.discovery.preferences import exclusion
 from reexist.intelligence.github import (
     GitHubBudgetExhaustedError,
     GitHubClient,
@@ -167,7 +168,20 @@ class CrossLifecycleRepositoryResearch:
                 self._mark_exhausted(findings)
                 break
             try:
+                if request.preferences and exclusion(request.preferences, slug, "", [])[0]:
+                    continue
                 repo = await self._github.get_repository(slug)
+                if request.preferences:
+                    blocked, note = exclusion(
+                        request.preferences,
+                        repo.full_name,
+                        f"{repo.name} {repo.description or ''}",
+                        repo.topics,
+                    )
+                    if blocked:
+                        continue
+                    if note:
+                        findings.discovery.uncertainties.append(f"{slug}: {note}")
                 candidate_map[key] = DiscoveryCandidate(repository=repo)
             except (GitHubClientError, ValidationError, ValueError) as exc:
                 self._record_error(findings, exc)

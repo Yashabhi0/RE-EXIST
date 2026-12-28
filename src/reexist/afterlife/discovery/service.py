@@ -26,6 +26,12 @@ class RepositoryDiscoveryService:
         )
         accepted, rejected = filter_and_prioritize_candidates(raw_candidates, request)
 
+        unknowns.extend(
+            reason
+            for candidate in accepted
+            for reason in candidate.priority_reasons
+            if reason.startswith("Warning: explicitly selected")
+        )
         updated_diag = diagnostics.model_copy(update={"filtered_out_count": len(rejected)})
 
         is_partial = bool(

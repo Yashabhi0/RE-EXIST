@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 from reexist.agent.config import ModelProviderConfig, ModelProviderKind
-from reexist.cli.presentation import make_console, status_text, text
+from reexist.cli.presentation import make_console, status_text, summary_text, text
 from reexist.intelligence.github import GitHubConfig
 from reexist.memory import SQLiteDatabase
 from reexist.models import (
@@ -21,12 +21,22 @@ from reexist.runtime import InvestigationRuntime
 
 
 def register_preferences(parser: argparse.ArgumentParser) -> None:
-    for name in ("domain", "interest", "exclude-domain"):
+    for name in ("domain", "interest"):
         parser.add_argument(
             "--" + name,
             action="append",
             help="Replace this profile field for one run (repeatable).",
         )
+    parser.add_argument(
+        "--exclude-domain",
+        action="append",
+        help="Add to saved domain exclusions for this run (repeatable).",
+    )
+    parser.add_argument(
+        "--no-saved-exclusions",
+        action="store_true",
+        help="Ignore saved domain and opportunity exclusions for this run.",
+    )
     parser.set_defaults(guided=True)
 
 
@@ -111,7 +121,7 @@ def show_result(result: InvestigationResult, *, json_output: bool) -> None:
         return
     console = make_console()
     console.print(text(result.mode.value.upper(), style="brand"), status_text(result.status.value))
-    console.print(text(result.summary))
+    console.print(summary_text(result.summary))
     console.print(text(f"Investigation {result.investigation_id}", style="muted"))
     if (assessment := result.beforelife_assessment) is not None:
         console.print(text(assessment.primary_cluster.canonical_title, style="beforelife"))

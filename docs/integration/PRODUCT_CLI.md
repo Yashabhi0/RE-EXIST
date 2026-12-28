@@ -72,7 +72,7 @@ reexist explore "Developer productivity" --no-save
 reexist profile set --clear domains --clear interests --clear excluded_domains
 ```
 
-Repeat `--domain`, `--interest`, `--language` and `--exclude-domain` to replace
+Repeat `--domain`, `--interest` and `--language` to replace
 each supplied field for a run. Omitted fields use the shared profile. Reset
 fields with repeated `--clear` names from `profile set --help`. Clearing fields
 keeps completed setup status. COMPARE reuses saved preferences and accepts a
@@ -82,3 +82,20 @@ learning goals, complexity and experience are preferences. Exact topic or
 issue tag matches to excluded domains and exact excluded repository slugs or
 problem titles remove candidates. Text mentions alone get an uncertainty note.
 Selected search terms and language tags are sent to the relevant search providers.
+
+Explicit `explore --repository owner/name` takes precedence over a profile
+exclusion and reports a warning. Ordinary GitHub issue discovery checks
+repository topics after source searches. It caches each owner/repository
+lookup for the batch, up to the per-source limit (at most 15 repositories)
+and the remaining GitHub budget. Missing metadata leaves the candidate
+visible with an unknown exclusion status. Issue labels cannot establish
+repository membership in an excluded domain.
+
+## One-run exclusions
+
+Repeated `--exclude-domain` values merge with saved exclusions. Use
+`reexist explore "CI tools" --no-saved-exclusions --exclude-domain gaming`
+to ignore saved domains and excluded opportunities for one run while
+applying the supplied exclusion. Your profile stays intact. The gaming
+exclusion also covers repository topics `game`, `games` and `video-games`.
+Free text retains the usual uncertainty rules.

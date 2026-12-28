@@ -99,3 +99,11 @@ Each matching preference category adds four repository priority points up to
 twelve, plus six for a language match, capped at 100 overall. Preference reasons
 are discovery metadata. Demand, confidence and verdicts use the existing
 evidence contracts.
+
+BEFORELIFE requires at least one distinct meaningful objective term in the
+title before allocating a candidate slot. It uses the cluster stopwords and
+falls back to the original terms for entirely generic queries. Additional
+title matches outrank body coverage, which breaks ties without rewarding
+repetition. Source reliability precedes profile order. Clusters prefer the
+best aligned lead, then independent origins and group size, retaining input
+order for ties. This lexical test can miss synonyms.

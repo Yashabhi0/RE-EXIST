@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
+import tempfile
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from reexist.models import utc_now
@@ -108,6 +109,26 @@ MIGRATIONS: list[tuple[int, str]] = [
         """,
     ),
 ]
+
+
+def migrate_legacy_database(destination: Path) -> bool:
+    """Publish a complete SQLite snapshot only if no other process got there first."""
+    legacy = Path("data") / destination.name
+    if destination.exists() or not legacy.is_file():
+        return False
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+        snapshot = Path(staging) / destination.name
+        with (
+            closing(sqlite3.connect(legacy.resolve().as_uri() + "?mode=ro", uri=True)) as source,
+            closing(sqlite3.connect(snapshot)) as target,
+        ):
+            source.backup(target)
+        try:
+            destination.hardlink_to(snapshot)
+        except FileExistsError:
+            return False
+    return True
 
 
 class SQLiteDatabase:

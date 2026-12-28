@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import AnyHttpUrl, TypeAdapter
+from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from reexist.beforelife.discovery.models import (
     DiscoveryBatchResult,
@@ -17,6 +17,7 @@ from reexist.beforelife.discovery.models import (
 )
 from reexist.beforelife.intelligence import BeforelifeIntelligenceGateway
 from reexist.discovery.preferences import exclusion, relevance, unique
+from reexist.intelligence.github import GitHubClientError
 from reexist.models import (
     ErrorSeverity,
     InvestigationError,
@@ -400,13 +401,50 @@ class BeforelifeDiscoveryService:
         notes: dict[str, list[str]] = {}
         if prefs and prefs.model_dump(exclude_defaults=True):
             ranked = []
+            # Resolve only after all source searches, within the same GitHub allocation.
+            topics_by_repo: dict[str, list[str] | None] = {}
+            github = self._intelligence.github if self._intelligence else None
             seen_ids: set[str] = set()
             for item in candidates:
                 if item.candidate_id in seen_ids:
                     continue
                 seen_ids.add(item.candidate_id)
                 content = f"{item.title} {item.raw_text}"
-                blocked, note = exclusion(prefs, item.community_or_repo or "", content, item.labels)
+                slug = item.community_or_repo or ""
+                topics = item.labels
+                unavailable = False
+                if item.source_type in (SourceType.GITHUB_ISSUE, SourceType.GITHUB_DISCUSSION):
+                    topics = []
+                    if prefs.excluded_domains and not exclusion(prefs, slug, "", [])[0]:
+                        key = slug.casefold()
+                        if key not in topics_by_repo:
+                            resolved = None
+                            if (
+                                github
+                                and github.remaining_budget > 0
+                                and len(topics_by_repo) < max_per_source
+                            ):
+                                try:
+                                    resolved = (await github.get_repository(slug)).topics
+                                except (
+                                    GitHubClientError,
+                                    ValidationError,
+                                    RequestBudgetExhaustedError,
+                                ):
+                                    resolved = None
+                            topics_by_repo[key] = resolved
+                        unavailable = topics_by_repo[key] is None
+                        topics = topics_by_repo[key] or []
+                blocked, note = exclusion(
+                    prefs,
+                    slug,
+                    content,
+                    topics,
+                    repository_topics=item.source_type
+                    in (SourceType.GITHUB_ISSUE, SourceType.GITHUB_DISCUSSION),
+                )
+                if unavailable:
+                    note = "Domain exclusion unknown: repository topics unavailable."
                 if blocked or item.title.casefold() in {
                     v.casefold() for v in prefs.excluded_opportunities
                 }:

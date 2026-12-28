@@ -88,7 +88,7 @@ uv run reexist --help
 
 On the first interactive discovery, answer six skippable questions. RE:EXIST
 saves one local profile for both foundations and continues the command.
-Review or change it at any time. Repeated options on discovery replace the
+Review or change it at any time. Repeated language, domain and interest options replace the
 corresponding field for that run. Saved languages guide ranking. An explicit
 AFTERLIFE language filters repositories.
 
@@ -138,7 +138,7 @@ uv run mypy src
 uv build
 ```
 
-Optional environment overrides can be placed in `.env` (copied from `.env.example`). Never commit `.env` or credentials.
+Export optional overrides from `.env.example` in your shell. Never commit `.env` or credentials.
 
 ## Architecture & Module Ownership
 
@@ -177,3 +177,29 @@ RE:EXIST uses one repository, one product, and one reasoning agent. `BEFORELIFE`
 ## License
 
 No open-source license has been selected yet (`LICENSE` is not present in the repository). Licensing will be finalized by the maintainers prior to initial public release.
+
+## Local profile and history
+
+The CLI uses `--db-path` before the command, then `REEXIST_DB_PATH`, then
+the per-user SQLite database. Set environment variables in the shell.
+RE:EXIST does not automatically load `.env`.
+
+- Windows uses `%LOCALAPPDATA%/reexist/reexist.sqlite3`.
+- macOS uses `~/Library/Application Support/reexist/reexist.sqlite3`.
+- Linux uses `$XDG_DATA_HOME/reexist/reexist.sqlite3`, defaulting to
+  `~/.local/share/reexist/reexist.sqlite3`.
+
+To import the legacy database, launch from its project directory before
+creating a new default. If the default is absent, RE:EXIST copies
+`./data/reexist.sqlite3` with SQLite backup and reports the migration on
+stderr. The original survives. An existing destination always wins. Open
+another legacy copy explicitly with `reexist --db-path ./data/reexist.sqlite3 profile show`.
+
+## One-run exclusions
+
+Repeated `--exclude-domain` values merge with saved exclusions. Use
+`reexist explore "CI tools" --no-saved-exclusions --exclude-domain gaming`
+to ignore saved domains and excluded opportunities for one run while
+applying the supplied exclusion. Your profile stays intact. The gaming
+exclusion also covers repository topics `game`, `games` and `video-games`.
+Free text retains the usual uncertainty rules.

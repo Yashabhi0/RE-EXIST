@@ -152,6 +152,7 @@ def resolve_cli(args: argparse.Namespace) -> DiscoveryPreferences:
             languages=args.language,
             interests=args.interest,
             excluded_domains=args.exclude_domain,
+            no_saved_exclusions=args.no_saved_exclusions,
         )
     finally:
         db.close()

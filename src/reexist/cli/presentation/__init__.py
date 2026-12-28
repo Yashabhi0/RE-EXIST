@@ -96,6 +96,11 @@ def text(value: object, *, style: str = "") -> Text:
     return Text(terminal_text(str(value)), style=style)
 
 
+def summary_text(summary: str) -> Text:
+    """Keep paragraph separators while escaping controls within each line."""
+    return Text("\n").join(text(line) for line in summary.split("\n"))
+
+
 def status_text(status: str) -> Text:
     """Use readable state labels with color as a secondary indicator."""
     return text(status.replace("_", " "), style=_STATUS_STYLES.get(status, "muted"))

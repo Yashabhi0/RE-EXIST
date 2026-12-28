@@ -1,6 +1,6 @@
 # Local Persistence & Research Caching (`reexist.memory`)
 
-RE:EXIST stores investigation history, evidence records, user feedback, and bounded provider cache entries locally in SQLite (`data/reexist.sqlite3` by default, excluded from version control via `.gitignore`).
+RE:EXIST stores investigation history, evidence records, user feedback, and bounded provider cache entries locally in SQLite in the per-user data directory.
 
 ## Privacy & Security Guarantees
 
@@ -14,3 +14,20 @@ Schema version 2 adds evidence source metadata and contradiction markers. Invest
 
 The research cache stores no authenticated GitHub responses. `--no-cache` bypasses research caching while retaining investigation storage. `--no-save` avoids opening SQLite during the investigation.
 
+
+## Local profile and history
+
+The CLI uses `--db-path` before the command, then `REEXIST_DB_PATH`, then
+the per-user SQLite database. Set environment variables in the shell.
+RE:EXIST does not automatically load `.env`.
+
+- Windows uses `%LOCALAPPDATA%/reexist/reexist.sqlite3`.
+- macOS uses `~/Library/Application Support/reexist/reexist.sqlite3`.
+- Linux uses `$XDG_DATA_HOME/reexist/reexist.sqlite3`, defaulting to
+  `~/.local/share/reexist/reexist.sqlite3`.
+
+To import the legacy database, launch from its project directory before
+creating a new default. If the default is absent, RE:EXIST copies
+`./data/reexist.sqlite3` with SQLite backup and reports the migration on
+stderr. The original survives. An existing destination always wins. Open
+another legacy copy explicitly with `reexist --db-path ./data/reexist.sqlite3 profile show`.

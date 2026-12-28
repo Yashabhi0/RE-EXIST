@@ -190,6 +190,21 @@ def _assess_strategy(
         if applicable
         else StrategyApplicability.NOT_APPLICABLE
     )
+    if applicability is StrategyApplicability.INSUFFICIENT:
+        status = beforelife.status if strategy is UnifiedVerdict.PASS else source.status
+        if not complete:
+            rationale = (
+                f"The investigation was {status.value}. "
+                "There is not enough evidence to establish suitability for this strategy."
+            )
+        elif sufficient and coupled:
+            rationale = "Existing solutions already cover the evaluated workflow."
+        elif strategy in _REQUIRES_PERMISSION and (
+            feasibility is None or feasibility.is_license_compatible is not True
+        ):
+            rationale = "Permission to make and distribute the proposed changes is unverified."
+        else:
+            rationale = "Available evidence does not establish suitability for this strategy."
     if not applicable:
         rationale = "No relevant foundation finding makes this strategy applicable."
     if blockers:
