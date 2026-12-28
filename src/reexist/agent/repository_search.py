@@ -50,6 +50,7 @@ class ProblemRepositorySearch:
             DiscoveryRequest(
                 investigation_id=request.request_id,
                 objective=problem.cluster.summary[:2000],
+                search_objective=request.objective[:2000],
                 domain=problem.cluster.canonical_title[:200],
                 intent=intent,
                 preferences=request.preferences,

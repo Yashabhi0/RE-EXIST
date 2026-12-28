@@ -163,7 +163,8 @@ def build_search_strategies(request: DiscoveryRequest) -> list[SearchStrategy]:
     if request.target_repositories and not request.domain:
         return []
 
-    raw_topic = request.domain or request.objective
+    objective = request.search_objective or request.objective
+    raw_topic = request.domain or objective
     sanitized_topic = sanitize_search_term(raw_topic)
     if not sanitized_topic:
         return []
@@ -374,7 +375,7 @@ def build_search_strategies(request: DiscoveryRequest) -> list[SearchStrategy]:
         }
         objective_tokens = [
             token
-            for token in sanitize_search_term(request.objective).split()
+            for token in sanitize_search_term(objective).split()
             if token.lower() not in domain_tokens
         ][:8]
         if len(objective_tokens) >= 2:

@@ -166,7 +166,7 @@ def score_candidate_priority(
         score += 30.0
         reasons.append("Explicitly requested repository (+30)")
 
-    query_text = f"{request.objective} {request.domain or ''}".lower()
+    query_text = f"{request.search_objective or request.objective} {request.domain or ''}".lower()
     query_tokens = set(_WORD_RE.findall(query_text))
     repo_text = " ".join([repo.name, repo.description or "", " ".join(repo.topics)]).lower()
     repo_tokens = set(_WORD_RE.findall(repo_text))

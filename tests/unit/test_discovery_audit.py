@@ -165,3 +165,45 @@ async def test_explicit_repository_warns():
     assert any(
         "warning" in s.lower() and "org/blocked" in s and "gaming" in s for s in result.unknowns
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["afterlife", "beforelife"])
+async def test_outgoing_search_terms(mode, monkeypatch, tmp_path):
+    from reexist.afterlife.discovery import RepositoryDiscoveryService
+    from reexist.agent.repository_search import ProblemRepositorySearch
+    from reexist.cli.app import build_parser
+    from reexist.cli.commands import run_discover_command
+    from reexist.intelligence.github import GitHubClient, GitHubConfig
+
+    queries = []
+
+    def handler(request):
+        queries.append(request.url.params["q"])
+        return httpx.Response(
+            200, json={"total_count": 0, "incomplete_results": False, "items": []}
+        )
+
+    transport = httpx.MockTransport(handler)
+    config = GitHubConfig()
+    if mode == "afterlife":
+        monkeypatch.setattr(
+            "reexist.intelligence.github.GitHubClient",
+            lambda cfg: GitHubClient(cfg, http_transport=transport),
+        )
+        args = build_parser().parse_args(["afterlife", "discover", "python cli", "--json"])
+        await run_discover_command(args, config=config)
+    else:
+        problem = validated_problem(problem_result())
+        problem.cluster.summary = (
+            "Lockfile drift. Synthesized from 3 unique report(s) across GitHub."
+        )
+        async with GitHubClient(config, http_transport=transport) as github:
+            await ProblemRepositorySearch(RepositoryDiscoveryService(github).discover).search(
+                InvestigationRequest(mode="explore", objective="Python builds"), problem
+            )
+    assert queries
+    for query in queries:
+        assert not any(
+            word in query.lower() for word in ("discover", "matching", "synthesized", "report(s)")
+        ), query

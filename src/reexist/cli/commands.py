@@ -163,7 +163,7 @@ async def run_discover_command(
     budget_cfg = config.model_copy(update={"request_budget": max(1, args.max_requests)})
     req = DiscoveryRequest(
         investigation_id=str(uuid4()),
-        objective=f"Discover repositories matching '{args.query}'",
+        objective=args.query,
         domain=args.query,
         intent=DiscoveryIntent(getattr(args, "intent", DiscoveryIntent.REVIVAL.value)),
         preferences=getattr(args, "preferences", None),

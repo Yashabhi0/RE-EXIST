@@ -112,7 +112,9 @@ class DiscoveryRequest(ReexistBaseModel):
     """Input contract for AFTERLIFE repository discovery."""
 
     investigation_id: str = Field(min_length=1, max_length=128)
-    objective: str = Field(min_length=3, max_length=2000)
+    objective: str = Field(min_length=1, max_length=2000)
+    # Preserve the investigation narrative separately from outbound search terms.
+    search_objective: str | None = Field(default=None, min_length=1, max_length=2000)
     target_repositories: list[str] = Field(default_factory=list)
     domain: str | None = Field(default=None, max_length=200)
     intent: DiscoveryIntent = Field(default=DiscoveryIntent.REVIVAL)
