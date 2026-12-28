@@ -52,6 +52,7 @@ class ProblemRepositorySearch:
                 objective=problem.cluster.summary[:2000],
                 domain=problem.cluster.canonical_title[:200],
                 intent=intent,
+                preferences=request.preferences,
                 filters=RepositoryFilter(
                     languages=request.languages,
                     ecosystem=None,

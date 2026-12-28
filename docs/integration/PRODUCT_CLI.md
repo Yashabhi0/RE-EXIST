@@ -52,3 +52,33 @@ Review command dispatch in `cli/app.py`, investigation rendering in
 regeneration in `dossiers/saved.py`. Run `uv run pytest tests/unit/test_cli.py
 tests/unit/test_product_cli.py` to exercise public argument parsing,
 JSON output and local state. The fixture suite uses offline inputs.
+
+## Guided discovery
+
+The first interactive `beforelife discover`, `afterlife discover` or `explore`
+asks about domains, languages, interests, excluded domains, licenses and experience.
+Separate choices with commas. Enter keeps a field. Ctrl+C cancels before saving
+or starting discovery. Even an all-skipped setup counts as complete. Existing
+manual profiles skip the wizard. Run `reexist profile setup` to revisit it.
+Setup writes to the selected local database even with investigation `--no-save`.
+Piped input and `--json` skip prompts. Use `profile set` for automation.
+
+```sh
+reexist profile show --json
+reexist profile set --domain devtools --language Python --interest "CLI tools"
+reexist afterlife discover "build tools" --language Rust --domain CI --domain testing
+reexist beforelife discover "build tools" --interest packaging --exclude-domain gaming
+reexist explore "Developer productivity" --no-save
+reexist profile set --clear domains --clear interests --clear excluded_domains
+```
+
+Repeat `--domain`, `--interest`, `--language` and `--exclude-domain` to replace
+each supplied field for a run. Omitted fields use the shared profile. Reset
+fields with repeated `--clear` names from `profile set --help`. Clearing fields
+keeps completed setup status. COMPARE reuses saved preferences and accepts a
+language override. Explicit languages retain provider filters including
+AFTERLIFE's hard repository filter. Saved languages, licenses, interests,
+learning goals, complexity and experience are preferences. Exact topic or
+issue tag matches to excluded domains and exact excluded repository slugs or
+problem titles remove candidates. Text mentions alone get an uncertainty note.
+Selected search terms and language tags are sent to the relevant search providers.

@@ -131,3 +131,19 @@ def test_repository_relevance_requires_documented_capability() -> None:
             readme=readme.model_copy(update={"decoded_text": text}),
         )
         assert unsupported.status is RelationshipStatus.PLAUSIBLE
+
+
+@pytest.mark.asyncio
+async def test_explore_shares_soft_preferences():
+    request = InvestigationRequest(
+        mode="explore",
+        objective="Developer tooling",
+        preferences={"languages": ["Rust"], "domains": ["CI"]},
+    )
+
+    async def discover(query):
+        assert query.preferences == request.preferences
+        assert query.filters.languages == []
+        return DiscoveryResult(investigation_id=query.investigation_id)
+
+    await ProblemRepositorySearch(discover).search(request, validated_problem(problem_result()))

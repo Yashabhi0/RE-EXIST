@@ -86,6 +86,22 @@ cp .env.example .env
 uv run reexist --help
 ```
 
+On the first interactive discovery, answer six skippable questions. RE:EXIST
+saves one local profile for both foundations and continues the command.
+Review or change it at any time. Repeated options on discovery replace the
+corresponding field for that run. Saved languages guide ranking. An explicit
+AFTERLIFE language filters repositories.
+
+```sh
+uv run reexist beforelife discover "Python developer tooling"
+uv run reexist profile show
+uv run reexist profile setup
+uv run reexist profile set --language Python --domain devtools --interest "CLI tools"
+uv run reexist explore "Developer productivity" --interest testing --exclude-domain gaming
+```
+
+JSON and piped input skip setup. See [profile editing and exclusions](docs/integration/PRODUCT_CLI.md#guided-discovery).
+
 Run a bounded discovery or inspect a specific repository.
 
 ```console

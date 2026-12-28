@@ -12,6 +12,7 @@ from reexist.afterlife.discovery.models import (
     FilterOutcome,
     RepositoryFilter,
 )
+from reexist.discovery.preferences import exclusion, relevance
 from reexist.intelligence.github import GitHubRepository
 from reexist.models import utc_now
 
@@ -243,6 +244,15 @@ def score_candidate_priority(
             "Archived on GitHub (+8); archival is lifecycle evidence, not opportunity proof"
         )
 
+    if request.preferences:
+        bonus, matches = relevance(
+            request.preferences,
+            repo_text,
+            repo.language,
+            repo.license.spdx_id if repo.license else None,
+        )
+        score += bonus
+        reasons.extend(matches)
     return min(100.0, round(score, 2)), reasons
 
 
@@ -256,10 +266,30 @@ def filter_and_prioritize_candidates(
 
     for candidate in candidates:
         evals = evaluate_candidate_filters(candidate.repository, request.filters)
+        if request.preferences:
+            repo = candidate.repository
+            blocked, note = exclusion(
+                request.preferences,
+                repo.full_name,
+                f"{repo.name} {repo.description or ''}",
+                repo.topics,
+            )
+            if note:
+                evals.append(
+                    FilterEvaluation(
+                        filter_name="explicit_exclusion",
+                        outcome=FilterOutcome.FAILED if blocked else FilterOutcome.UNKNOWN,
+                        reason=note[:500],
+                    )
+                )
         has_failed = any(ev.outcome == FilterOutcome.FAILED for ev in evals)
         has_unknown = any(ev.outcome == FilterOutcome.UNKNOWN for ev in evals)
         priority, reasons = score_candidate_priority(candidate, request)
 
+        if has_failed:
+            reasons = [reason for reason in reasons if "retained" not in reason]
+        else:
+            reasons.extend(ev.reason for ev in evals if ev.filter_name == "explicit_exclusion")
         updated = candidate.model_copy(
             update={
                 "filter_evaluations": evals,

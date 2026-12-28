@@ -25,13 +25,15 @@ from reexist.cli.presentation import make_console, terminal_text, text
 from reexist.cli.product import (
     register_beforelife,
     register_comparison,
+    register_preferences,
     research_request,
     run_research,
 )
-from reexist.cli.profile_commands import register_profile, run_profile
+from reexist.cli.profile_commands import register_profile, resolve_cli, run_profile
 from reexist.intelligence.github import GitHubClient, GitHubConfig
 from reexist.intelligence.github.models import parse_repo_slug
 from reexist.memory import InvestigationRepository, SQLiteDatabase
+from reexist.memory.profile import ProfileError
 from reexist.models import InvestigationMode, InvestigationRequest
 
 PipelineFactory = Callable[[GitHubClient], AfterlifePipeline]
@@ -143,6 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Example: reexist afterlife discover 'python cli' --intent revival",
     )
     disc_parser.add_argument("query", help="Domain or topic query.")
+    register_preferences(disc_parser)
     disc_parser.add_argument("--language", action="append", default=[], help="Filter by language.")
     disc_parser.add_argument("--limit", type=int, default=10, help="Maximum candidates to return.")
     disc_parser.add_argument(
@@ -205,9 +208,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _print_error(message: str, *, json_output: bool) -> None:
+def _print_error(message: str, *, json_output: bool, stdout: bool = False) -> None:
     if json_output:
-        print(json.dumps({"error": message}), file=sys.stderr)
+        print(json.dumps({"error": message}), file=sys.stdout if stdout else sys.stderr)
     else:
         make_console(stderr=True).print(text(f"Error: {message}", style="error"))
 
@@ -224,11 +227,14 @@ def run_cli(
     args = parser.parse_args(list(argv) if argv is not None else None)
     json_output = bool(getattr(args, "json_output", False))
 
+    guided_output = getattr(args, "guided", False) or args.command == "profile"
     if args.command is None:
         parser.print_help()
         return 0
 
     try:
+        if getattr(args, "guided", False):
+            args.preferences = resolve_cli(args)
         if args.command == "config":
             return run_config(args, github_config)
         if args.command == "feedback":
@@ -271,8 +277,11 @@ def run_cli(
         if args.command == "history":
             return _handle_history(args, parser=parser)
     except (KeyboardInterrupt, asyncio.CancelledError):
-        _print_error("Operation cancelled by user.", json_output=json_output)
+        _print_error("Operation cancelled by user.", json_output=json_output, stdout=guided_output)
         return 130
+    except ProfileError as error:
+        _print_error(str(error), json_output=json_output, stdout=True)
+        return 130 if isinstance(error.__cause__, (KeyboardInterrupt, EOFError)) else 1
     except ValidationError as exc:
         fields = {
             ".".join(str(part) for part in error["loc"])
@@ -280,19 +289,28 @@ def run_cli(
             if error["loc"]
         }
         locations = ", ".join(sorted(fields)) or "investigation options"
-        _print_error(f"Invalid {locations}. See command --help.", json_output=json_output)
+        _print_error(
+            f"Invalid {locations}. See command --help.",
+            json_output=json_output,
+            stdout=guided_output,
+        )
         return 2
     except ValueError:
-        _print_error("Invalid input. See command --help.", json_output=json_output)
+        _print_error(
+            "Invalid input. See command --help.", json_output=json_output, stdout=guided_output
+        )
         return 2
     except (OSError, sqlite3.Error):
         _print_error(
             "Local file or storage operation failed. Check the path and permissions.",
             json_output=json_output,
+            stdout=guided_output,
         )
         return 1
     except Exception as exc:
-        _print_error(f"Unexpected error: {type(exc).__name__}", json_output=json_output)
+        _print_error(
+            f"Unexpected error: {type(exc).__name__}", json_output=json_output, stdout=guided_output
+        )
         return 1
 
     parser.print_help()
@@ -309,6 +327,10 @@ def _handle_compare(args: argparse.Namespace, *, github: GitHubConfig | None) ->
             _print_error("Investigation not found. See history list.", json_output=args.json_output)
             return 1
         original, _, _ = saved
+        args.language = args.language or original.languages
+        args.preferences = original.preferences
+        if args.preferences and args.language:
+            args.preferences = args.preferences.model_copy(update={"languages": args.language})
         request = research_request(
             args,
             InvestigationMode.COMPARE,
@@ -354,6 +376,7 @@ async def _handle_afterlife(
         _print_error(
             "Invalid GitHub configuration. Check GITHUB_TOKEN and REEXIST_GITHUB_* settings.",
             json_output=args.json_output,
+            stdout=sub == "discover",
         )
         return 2
     if sub in {"investigate", "inspect"}:

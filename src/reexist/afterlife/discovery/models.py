@@ -20,6 +20,7 @@ from reexist.models import (
     ReexistBaseModel,
     utc_now,
 )
+from reexist.models.preferences import DiscoveryPreferences
 
 
 class FilterOutcome(StrEnum):
@@ -115,6 +116,7 @@ class DiscoveryRequest(ReexistBaseModel):
     target_repositories: list[str] = Field(default_factory=list)
     domain: str | None = Field(default=None, max_length=200)
     intent: DiscoveryIntent = Field(default=DiscoveryIntent.REVIVAL)
+    preferences: DiscoveryPreferences | None = None
     filters: RepositoryFilter = Field(default_factory=RepositoryFilter)
     strategies: list[SearchStrategy] = Field(default_factory=list)
     max_candidates: int = Field(default=15, ge=1, le=100)
@@ -190,6 +192,7 @@ class DiscoveryResult(ReexistBaseModel):
     investigation_id: str = Field(min_length=1, max_length=128)
     intent: DiscoveryIntent = Field(default=DiscoveryIntent.REVIVAL)
     candidates: list[DiscoveryCandidate] = Field(default_factory=list)
+    preferences: DiscoveryPreferences | None = None
     rejected_candidates: list[DiscoveryCandidate] = Field(default_factory=list)
     diagnostics: DiscoveryDiagnostics = Field(default_factory=DiscoveryDiagnostics)
     errors: list[InvestigationError] = Field(default_factory=list)

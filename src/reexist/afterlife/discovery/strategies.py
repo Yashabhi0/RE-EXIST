@@ -176,6 +176,35 @@ def build_search_strategies(request: DiscoveryRequest) -> list[SearchStrategy]:
     seen: set[tuple[str, str | None, str]] = set()
     revival = request.intent in {DiscoveryIntent.REVIVAL, DiscoveryIntent.BROAD}
 
+    if (prefs := request.preferences) and request.request_budget > 1:
+        hints = [*prefs.domains[:1], *prefs.interests[:1]]
+        if not filters.languages:
+            hints.extend(prefs.languages[:1])
+        safe = sanitize_search_term(" ".join(hint[:40] for hint in hints)).replace(":", " ")
+        if safe.strip():
+            qualifiers = (
+                _with_dormant_cutoff(base_qualifiers, request)
+                if request.intent == DiscoveryIntent.REVIVAL
+                else base_qualifiers
+            )
+            variant = _query(sanitized_topic[:60], safe, *qualifiers)
+            if len(variant) <= 256:
+                _append_unique(
+                    strategies,
+                    seen,
+                    SearchStrategy(
+                        name="preferred_keywords",
+                        kind=SearchStrategyKind.ACTIVE_REFERENCE
+                        if request.intent == DiscoveryIntent.ACTIVE
+                        else SearchStrategyKind.DOMAIN_KEYWORDS,
+                        query=variant,
+                        sort="updated",
+                        order="asc" if request.intent == DiscoveryIntent.REVIVAL else "desc",
+                        max_pages=1,
+                        max_results=min(10, request.max_candidates),
+                        rationale="Sample preferred keywords alongside broad searches.",
+                    ),
+                )
     if request.intent == DiscoveryIntent.ACTIVE:
         _append_unique(
             strategies,

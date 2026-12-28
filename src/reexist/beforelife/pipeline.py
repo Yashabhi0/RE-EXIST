@@ -92,6 +92,7 @@ class BeforelifeInvestigationOutput(ReexistBaseModel):
     assessment: OpportunityAssessment | None = Field(default=None)
     primary_classification: ReasoningResult[TextClassificationOutput] | None = Field(default=None)
     evidence: list[EvidenceRecord] = Field(default_factory=list)
+    preference_reasons: dict[str, list[str]] = Field(default_factory=dict)
     unknowns: list[str] = Field(default_factory=list)
     errors: list[InvestigationError] = Field(default_factory=list)
     partial_info: PartialResultInfo = Field(default_factory=PartialResultInfo)
@@ -220,6 +221,7 @@ class BeforelifePipeline:
         primary_classification: ReasoningResult[TextClassificationOutput] | None = None
 
         errors: list[InvestigationError] = []
+        preference_reasons: dict[str, list[str]] = {}
         unknowns: list[str] = []
         completed_stages: list[str] = []
         incomplete_stages: list[str] = []
@@ -247,6 +249,7 @@ class BeforelifePipeline:
                 assessment=assessment,
                 primary_classification=primary_classification,
                 evidence=all_evidence,
+                preference_reasons=preference_reasons,
                 unknowns=list(dict.fromkeys(unknowns)),
                 errors=errors,
                 partial_info=PartialResultInfo(
@@ -264,6 +267,7 @@ class BeforelifePipeline:
             async with asyncio.timeout(request.budget.max_duration_seconds):
                 # BL-01: Discovery & Observation Extraction
                 batch = await self._discovery.discover(request)
+                preference_reasons.update(batch.preference_reasons)
                 errors.extend(batch.errors)
                 if batch.partial_info.budget_exhausted:
                     budget_exhausted = True
@@ -489,6 +493,7 @@ class BeforelifePipeline:
             alternatives=output.solutions,
             risks=risks,
             evidence=output.evidence,
+            preference_reasons=output.preference_reasons,
             unknowns=output.unknowns,
             errors=output.errors,
             partial_info=output.partial_info,
