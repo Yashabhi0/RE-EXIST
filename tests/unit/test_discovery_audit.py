@@ -364,3 +364,45 @@ def test_cli_exclusion_merge(tmp_path, monkeypatch, ignore):
         assert saved.languages == ["Python"]
     finally:
         db.close()
+
+
+def test_summary_paragraphs_escape_controls(capsys):
+    from reexist.cli.product import show_result
+
+    result = problem_result()
+    result.summary = "First paragraph\n\nSecond paragraph\nEscape\x1b[2J\r\u202e"
+    show_result(result, json_output=False)
+    output = capsys.readouterr().out
+    assert "First paragraph\n\nSecond paragraph\n" in output
+    assert r"Escape\u001b[2J\u000d\u202e" in output
+    assert r"\u000a" not in output
+
+
+@pytest.mark.parametrize(
+    ("complete", "supported", "state"),
+    [(False, True, "insufficient"), (True, True, "eligible"), (True, False, "insufficient")],
+)
+def test_strategy_rationale_matches_state(complete, supported, state):
+    from reexist.agent.strategy_assessments import evaluate_strategies
+    from reexist.models import InvestigationStatus, OpportunityVerdict
+
+    source = problem_result()
+    positive = "Demand supports a new implementation."
+    before = source.model_copy(
+        update={
+            "status": InvestigationStatus.COMPLETED if complete else InvestigationStatus.PARTIAL,
+            "opportunity_verdict": OpportunityVerdict(
+                verdict="build",
+                rationale=positive,
+                confidence="moderate",
+                key_evidence_refs=[source.evidence[0].to_reference()] if supported else [],
+            ),
+        }
+    )
+    build = next(a for a in evaluate_strategies(source, before, source) if a.strategy == "build")
+    assert build.applicability == state
+    assert (positive in build.rationale) == (state == "eligible")
+    if not complete:
+        assert "partial" in build.rationale.lower()
+    if not supported:
+        assert "evidence" in build.rationale.lower()
