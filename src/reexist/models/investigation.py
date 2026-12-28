@@ -27,6 +27,7 @@ from reexist.models.enums import (
     UnifiedVerdict,
 )
 from reexist.models.evidence import EvidenceRecord, EvidenceReference, ReexistBaseModel, utc_now
+from reexist.models.preferences import DiscoveryPreferences
 
 
 class InvestigationBudget(ReexistBaseModel):
@@ -47,6 +48,7 @@ class InvestigationRequest(ReexistBaseModel):
     objective: str = Field(min_length=3, max_length=2000)
     target_repository: str | None = Field(default=None, max_length=300)
     domain: str | None = Field(default=None, max_length=120)
+    preferences: DiscoveryPreferences | None = None
     languages: list[str] = Field(default_factory=list)
     constraints: list[str] = Field(default_factory=list)
     budget: InvestigationBudget = Field(default_factory=InvestigationBudget)
@@ -151,6 +153,7 @@ class InvestigationResult(ReexistBaseModel):
         min_length=1,
         max_length=128,
     )
+    preference_reasons: dict[str, list[str]] = Field(default_factory=dict)
     request_id: str = Field(min_length=1, max_length=128)
     mode: InvestigationMode
     status: InvestigationStatus

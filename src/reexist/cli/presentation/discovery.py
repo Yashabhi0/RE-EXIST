@@ -24,6 +24,16 @@ def render_discovery(console: Console, result: DiscoveryResult, *, request_limit
             accent="afterlife",
         )
     )
+    if result.preferences:
+        for name, value in result.preferences.model_dump(exclude_defaults=True).items():
+            console.print(
+                text(name.replace("_", " ")),
+                text(", ".join(value) if isinstance(value, list) else value),
+            )
+    for rejected in result.rejected_candidates:
+        for rule in rejected.filter_evaluations:
+            if rule.filter_name == "explicit_exclusion" and rule.reason.startswith("Excluded"):
+                console.print(text(rejected.repository.full_name), text(rule.reason))
     wide = console.width >= 104
     if wide:
         candidates = table(

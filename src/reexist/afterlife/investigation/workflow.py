@@ -220,6 +220,7 @@ class AfterlifePipeline:
             domain=request.domain,
             intent=DiscoveryIntent.REVIVAL,
             filters=flt,
+            preferences=request.preferences,
             max_candidates=request.budget.max_candidates,
             request_budget=request.budget.max_requests,
         )

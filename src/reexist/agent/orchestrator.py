@@ -555,6 +555,7 @@ class AgentOrchestrator:
             unknowns=[*bl_result.unknowns, *al_result.unknowns, *evidence_unknowns],
             risks=[*bl_result.risks, *al_result.risks],
             alternatives=[*bl_result.alternatives, *al_result.alternatives],
+            preference_reasons=bl_result.preference_reasons,
             beforelife_assessment=bl_result.beforelife_assessment,
             partial_info=PartialResultInfo(
                 is_partial=bool(incomplete) or cancelled,

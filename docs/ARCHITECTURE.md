@@ -85,3 +85,17 @@ The composed runtime shares a request tracker, deadline and response transfer li
 - **No automatic external actions**: RE:EXIST never forks repositories, opens issues, submits PRs, or modifies external codebases.
 - **Bounded execution**: The parent investigation shares request, deadline and response-byte bounds with child research. Static inspection enforces file limits. Model requests count against the same request budget and use the existing token accounting. The public web search adapter accounts opaque provider calls as invocations.
 
+
+## Shared discovery preferences
+
+The CLI resolves the SQLite developer profile once into a typed request snapshot.
+The snapshot excludes time, team size and budget. EXPLORE forwards it through
+the child investigations and validated problem repository search. BEFORELIFE
+uses three existing GitHub issue searches for the objective and up to two
+variants, with a Stack Exchange language hint. General forums stay broad.
+AFTERLIFE adds at most one preferred keyword search when the budget allows
+multiple calls. Existing intent qualifiers and broad searches still apply.
+Each matching preference category adds four repository priority points up to
+twelve, plus six for a language match, capped at 100 overall. Preference reasons
+are discovery metadata. Demand, confidence and verdicts use the existing
+evidence contracts.

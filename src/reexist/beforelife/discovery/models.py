@@ -103,6 +103,7 @@ class ProblemObservation(ReexistBaseModel):
 class DiscoveryBatchResult(ReexistBaseModel):
     """Result of bounded multi-strategy problem discovery."""
 
+    preference_reasons: dict[str, list[str]] = Field(default_factory=dict)
     candidates: list[DiscoveryCandidate] = Field(default_factory=list)
     observations: list[ProblemObservation] = Field(default_factory=list)
     evidence: list[EvidenceRecord] = Field(default_factory=list)

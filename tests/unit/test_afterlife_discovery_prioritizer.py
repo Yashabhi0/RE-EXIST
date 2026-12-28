@@ -165,3 +165,33 @@ def test_active_repository_is_not_penalised_as_abandoned() -> None:
     accepted, _ = filter_and_prioritize_candidates([recent], req)
     reasons = accepted[0].priority_reasons
     assert not any("Reduced recent maintenance" in reason for reason in reasons)
+
+
+def test_guided_priority_and_exclusions():
+    from reexist.afterlife.discovery.strategies import build_search_strategies
+    from reexist.models.preferences import DiscoveryPreferences
+
+    prefs = DiscoveryPreferences(
+        languages=["Python"],
+        interests=["CLI"],
+        domains=["devtools"],
+        excluded_domains=["gaming"],
+        excluded_opportunities=["owner/skip"],
+    )
+    request = DiscoveryRequest(investigation_id="run", objective="Build tools", preferences=prefs)
+    queries = build_search_strategies(request)
+    assert "devtools CLI Python" in queries[0].query and "pushed:<" in queries[0].query
+    assert all("language:" not in strategy.query for strategy in queries)
+    alternative = _make_candidate(1, "owner/alt", language="Rust", description="gaming example")
+    preferred = _make_candidate(2, "owner/preferred")
+    skipped = _make_candidate(3, "owner/skip")
+    gaming = _make_candidate(4, "owner/game")
+    gaming.repository.topics.append("gaming")
+    accepted, rejected = filter_and_prioritize_candidates(
+        [alternative, preferred, skipped, gaming], request
+    )
+    assert len(rejected) == 2
+    assert 100 >= accepted[0].priority_score > accepted[1].priority_score
+    assert any("Preferred language" in reason for reason in accepted[0].priority_reasons)
+    assert any("Uncertain" in reason for reason in accepted[1].priority_reasons)
+    assert any("Alternative retained" in reason for reason in accepted[1].priority_reasons)

@@ -16,6 +16,7 @@ from reexist.beforelife.discovery.models import (
     DiscoveryStrategyKind,
 )
 from reexist.beforelife.intelligence import BeforelifeIntelligenceGateway
+from reexist.discovery.preferences import exclusion, relevance, unique
 from reexist.models import (
     ErrorSeverity,
     InvestigationError,
@@ -261,16 +262,27 @@ class BeforelifeDiscoveryService:
         max_per_source = max(2, min(15, request.budget.max_candidates))
         language = request.languages[0] if request.languages else None
         query = request.objective
+        prefs = request.preferences
+        variants = [query]
+        if prefs:
+            for term in unique(prefs.domains[:1] + prefs.interests[:2]):
+                if term.casefold() not in query.casefold() and ":" not in term:
+                    variant = f"{query} {term[:60]}"
+                    if len(variant) <= 256:
+                        variants.append(variant)
+        variants = variants[:3]
 
         # 1. GitHub Issues (general + feature requests + documentation gaps)
         if self._intelligence is not None and self._intelligence.github is not None:
-            for strategy, labels in (
-                (DiscoveryStrategyKind.GITHUB_ISSUE, None),
-                (DiscoveryStrategyKind.FEATURE_REQUEST, ["enhancement"]),
-                (DiscoveryStrategyKind.DOCUMENTATION_GAP, ["documentation"]),
+            for index, (strategy, labels) in enumerate(
+                (
+                    (DiscoveryStrategyKind.GITHUB_ISSUE, None),
+                    (DiscoveryStrategyKind.FEATURE_REQUEST, ["enhancement"]),
+                    (DiscoveryStrategyKind.DOCUMENTATION_GAP, ["documentation"]),
+                )
             ):
                 res = await self._intelligence.search_issues(
-                    query,
+                    variants[index % len(variants)],
                     repository=request.target_repository,
                     language=language,
                     labels=labels,
@@ -287,6 +299,7 @@ class BeforelifeDiscoveryService:
                             source_url=_URL_ADAPTER.validate_python(str(hit.html_url)),
                             source_type=SourceType.GITHUB_ISSUE,
                             community_or_repo=hit.repository,
+                            labels=hit.labels,
                             published_at=hit.created_at,
                             retrieved_at=hit.retrieved_at,
                             comment_count=hit.comments,
@@ -342,7 +355,9 @@ class BeforelifeDiscoveryService:
         # 4. Stack Exchange technical forum
         if self._stackexchange is not None and not budget_exhausted:
             se_items, se_errs = await self._stackexchange.search(
-                query, tagged=language, max_results=max_per_source
+                query,
+                tagged=language or (prefs.languages[0] if prefs and prefs.languages else None),
+                max_results=max_per_source,
             )
             candidates.extend(se_items)
             errors.extend(se_errs)
@@ -382,7 +397,32 @@ class BeforelifeDiscoveryService:
             else:
                 completed_stages.append("web_search")
 
+        notes: dict[str, list[str]] = {}
+        if prefs and prefs.model_dump(exclude_defaults=True):
+            ranked = []
+            seen_ids: set[str] = set()
+            for item in candidates:
+                if item.candidate_id in seen_ids:
+                    continue
+                seen_ids.add(item.candidate_id)
+                content = f"{item.title} {item.raw_text}"
+                blocked, note = exclusion(prefs, item.community_or_repo or "", content, item.labels)
+                if blocked or item.title.casefold() in {
+                    v.casefold() for v in prefs.excluded_opportunities
+                }:
+                    notes[item.candidate_id] = [
+                        note if blocked else "Excluded by explicit opportunity constraint"
+                    ]
+                    continue
+                points, reasons = relevance(prefs, content, tags=item.labels)
+                if note:
+                    reasons.append(note)
+                ranked.append((points, item, reasons))
+            ranked.sort(key=lambda pair: -pair[0])
+            candidates = [item for _, item, _ in ranked]
+            notes = {item.candidate_id: reasons for _, item, reasons in ranked if reasons} | notes
         return DiscoveryBatchResult(
+            preference_reasons=notes,
             candidates=candidates,
             errors=errors,
             partial_info=PartialResultInfo(

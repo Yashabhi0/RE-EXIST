@@ -20,6 +20,16 @@ from reexist.models import (
 from reexist.runtime import InvestigationRuntime
 
 
+def register_preferences(parser: argparse.ArgumentParser) -> None:
+    for name in ("domain", "interest", "exclude-domain"):
+        parser.add_argument(
+            "--" + name,
+            action="append",
+            help="Replace this profile field for one run (repeatable).",
+        )
+    parser.set_defaults(guided=True)
+
+
 def register_research_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-requests", type=int, default=50, help="Outbound request limit.")
     parser.add_argument("--max-duration", type=int, default=180, help="Deadline in seconds.")
@@ -59,6 +69,7 @@ def research_request(
         mode=mode,
         objective=objective,
         target_repository=repository,
+        preferences=getattr(namespace, "preferences", None),
         languages=getattr(namespace, "language", []),
         budget=InvestigationBudget(
             max_requests=namespace.max_requests,
@@ -146,6 +157,8 @@ def show_result(result: InvestigationResult, *, json_output: bool) -> None:
         console.print(text(f"Confidence · {result.confidence.value}", style="muted"))
         for source in result.opportunity_verdict.key_evidence_refs:
             console.print(text(source.evidence_id, style="muted"), text(source.source_url))
+    for candidate, reasons in list(result.preference_reasons.items())[:5]:
+        console.print(text(candidate), text(" | ".join(reasons)))
     for item in result.unknowns:
         console.print(text(item, style="muted"))
 
@@ -162,6 +175,8 @@ def register_beforelife[P: argparse.ArgumentParser](
         command = commands.add_parser(name, help=description)
         command.add_argument("objective", help="A domain or proposed problem.")
         register_research_options(command)
+        if name == "discover":
+            register_preferences(command)
 
 
 def register_comparison[P: argparse.ArgumentParser](
@@ -175,6 +190,7 @@ def register_comparison[P: argparse.ArgumentParser](
         "--repository", help="Optional owner/repo seed for repository-led research."
     )
     register_research_options(explore)
+    register_preferences(explore)
     compare = subparsers.add_parser(
         "compare", help="Reinvestigate the opportunity from a saved record."
     )

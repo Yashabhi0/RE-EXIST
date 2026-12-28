@@ -166,6 +166,7 @@ async def run_discover_command(
         objective=f"Discover repositories matching '{args.query}'",
         domain=args.query,
         intent=DiscoveryIntent(getattr(args, "intent", DiscoveryIntent.REVIVAL.value)),
+        preferences=getattr(args, "preferences", None),
         filters=RepositoryFilter(languages=list(args.language)),
         max_candidates=max(1, args.limit),
         request_budget=max(1, args.max_requests),

@@ -1,24 +1,20 @@
 """Local developer opportunity preferences."""
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from reexist.memory.database import SQLiteDatabase
-from reexist.models import ReexistBaseModel
+from reexist.models.preferences import DiscoveryPreferences
 
 
-class DeveloperProfile(ReexistBaseModel):
-    languages: list[str] = Field(default_factory=list)
-    domains: list[str] = Field(default_factory=list)
-    interests: list[str] = Field(default_factory=list)
-    experience: str | None = Field(default=None, max_length=300)
-    learning_objectives: list[str] = Field(default_factory=list)
+class ProfileError(Exception):
+    pass
+
+
+class DeveloperProfile(DiscoveryPreferences):
+    setup_completed: bool = False
     hours_per_week: int | None = Field(default=None, ge=0, le=168)
     team_size: int | None = Field(default=None, ge=1, le=100)
     budget: str | None = Field(default=None, max_length=120)
-    complexity: str | None = Field(default=None, max_length=120)
-    licenses: list[str] = Field(default_factory=list)
-    excluded_domains: list[str] = Field(default_factory=list)
-    excluded_opportunities: list[str] = Field(default_factory=list)
 
 
 def get_profile(db: SQLiteDatabase) -> DeveloperProfile:
@@ -27,7 +23,14 @@ def get_profile(db: SQLiteDatabase) -> DeveloperProfile:
         .execute("SELECT profile_json FROM developer_profile WHERE profile_id = 1")
         .fetchone()
     )
-    return DeveloperProfile.model_validate_json(row["profile_json"]) if row else DeveloperProfile()
+    try:
+        return (
+            DeveloperProfile.model_validate_json(row["profile_json"]) if row else DeveloperProfile()
+        )
+    except ValidationError as exc:
+        raise ProfileError(
+            "Invalid developer profile. Restore developer_profile.profile_json from a backup."
+        ) from exc
 
 
 def update_profile(db: SQLiteDatabase, changes: dict[str, object]) -> DeveloperProfile:
