@@ -276,7 +276,7 @@ class BeforelifePipeline:
                     budget_exhausted = True
                 if batch.partial_info.is_partial:
                     incomplete_stages.extend(batch.partial_info.incomplete_stages)
-                # Stable ties retain discovery preference order. A body-only hit never qualifies.
+                # Stable ties retain discovery preference order.
                 quality = {
                     EvidenceReliability.HIGH: 3,
                     EvidenceReliability.MODERATE: 2,
@@ -286,7 +286,7 @@ class BeforelifePipeline:
                 seen = set()
                 for item in batch.candidates:
                     alignment = query_alignment(request.objective, item.title, item.raw_text)
-                    if not alignment[0] or item.candidate_id in seen:
+                    if not any(alignment) or item.candidate_id in seen:
                         continue
                     seen.add(item.candidate_id)
                     ranked.append((alignment, quality.get(assess_reliability(item), 0), item))

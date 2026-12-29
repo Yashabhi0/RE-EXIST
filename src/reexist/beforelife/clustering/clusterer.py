@@ -10,6 +10,7 @@ from reexist.beforelife.clustering.deduplicator import (
     ObservationDeduplicator,
     normalize_tokens,
 )
+from reexist.beforelife.discovery.extractor import has_problem_context
 from reexist.beforelife.discovery.models import ProblemObservation
 from reexist.discovery.preferences import normalized
 from reexist.models import ProblemCluster, ReexistBaseModel
@@ -78,11 +79,16 @@ _STOPWORDS = frozenset(
 
 
 def query_alignment(objective: str, title: str, body: str) -> tuple[int, int]:
-    """Require title overlap. Body coverage can only break title ties."""
+    """Rank title overlap first, then additional body coverage."""
     tokens = set(normalized(objective).split())
     terms = tokens - _STOPWORDS or tokens
     hits = terms.intersection(normalized(title).split())
     if not hits:
+        # One term can be incidental. Require every meaningful term together
+        # with an independent problem cue for a body-only match.
+        meaningful = tokens - _STOPWORDS
+        if len(meaningful) >= 2 and has_problem_context(body, meaningful):
+            return (0, len(meaningful))
         return (0, 0)
     return len(hits), len((terms - hits).intersection(normalized(body).split()))
 

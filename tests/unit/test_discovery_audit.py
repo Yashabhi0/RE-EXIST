@@ -266,6 +266,66 @@ async def test_query_first_headline(titles, expected):
         assert "sufficiently relevant" in result.model_dump_json()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("issues", "interest", "expected"),
+    [
+        ([("Lockfile error", "Lockfile drift fails in CI.")], None, "Lockfile error"),
+        ([("Broken CI", "Python lockfile drift fails in CI.")], None, "Broken CI"),
+        ([("Broken CI", "Workaround for LOCKFILE-drift requires Rust.")], "Rust", "Broken CI"),
+        ([("Theme", "Palette fails to load. See lockfile notes.")], None, None),
+        ([("Theme", "Palette fails to load.")], None, None),
+        ([("Rust theme", "Rust palette fails to load.")], "Rust", None),
+        ([("Broken CI", "Python lockfile drift")], None, None),
+        ([("Broken CI", "Lockfile fails to load. Clock drift detected.")], None, None),
+        (
+            [("CI", "Lockfile drift fails in Rust."), ("Lockfile sync", "Details pending.")],
+            "Rust",
+            "Lockfile sync",
+        ),
+        (
+            [
+                ("First build", "Lockfile drift fails."),
+                ("Other build", "Lockfile drift fails in Rust."),
+            ],
+            "Rust",
+            "Other build",
+        ),
+    ],
+)
+async def test_objective_qualification(issues, interest, expected):
+    def fixture(request):
+        if request.url.path != "/search/issues":
+            return httpx.Response(200, json={"hits": [], "items": [], "total_count": 0})
+        rows = provider(request).json()["items"]
+        items = [
+            dict(row, title=title, body=body)
+            for row, (title, body) in zip(rows, issues, strict=False)
+        ]
+        return httpx.Response(
+            200, json=dict(total_count=len(items), items=items, incomplete_results=False)
+        )
+
+    result = await InvestigationRuntime(
+        web_search=False, transports=lambda _: httpx.MockTransport(fixture)
+    ).investigate(
+        InvestigationRequest(
+            mode="beforelife",
+            objective="python lockfile drift",
+            preferences=DiscoveryPreferences(interests=[interest]) if interest else None,
+            budget={"max_candidates": 1},
+        ),
+        persist=False,
+    )
+    if expected:
+        assert result.beforelife_assessment.primary_cluster.canonical_title == expected
+        assert len(result.evidence) == 1
+    else:
+        assert result.beforelife_assessment is None
+        assert not result.evidence
+        assert result.confidence == "insufficient"
+
+
 def test_cluster_alignment_before_volume():
     from reexist.beforelife.clustering.clusterer import ProblemClusterer
     from reexist.beforelife.discovery.models import ProblemObservation
