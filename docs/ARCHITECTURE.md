@@ -100,10 +100,20 @@ twelve, plus six for a language match, capped at 100 overall. Preference reasons
 are discovery metadata. Demand, confidence and verdicts use the existing
 evidence contracts.
 
-BEFORELIFE requires at least one distinct meaningful objective term in the
-title before allocating a candidate slot. It uses the cluster stopwords and
-falls back to the original terms for entirely generic queries. Additional
-title matches outrank body coverage, which breaks ties without rewarding
-repetition. Source reliability precedes profile order. Clusters prefer the
-best aligned lead, then independent origins and group size, retaining input
-order for ties. This lexical test can miss synonyms.
+BEFORELIFE ranks title matches first. A body alone qualifies when one
+sentence covers all meaningful objective terms (at least two) with an
+independent consequence or workaround cue. Source reliability precedes
+profile order. This lexical test can miss synonyms.
+
+### Investigation context
+
+The saved request owns the original objective. EXPLORE retains it when
+scoping a child to a repository. The primary cluster's summary quotes a
+corroborating report sentence when available and records uncertainty
+otherwise. Its canonical title remains the display headline.
+
+Solution and adversarial searches and linked repository planning start with
+the objective. The bounded query may include one tool name from the report.
+Linked discovery carries the original in `search_objective` and the problem
+narrative in `objective`. Its domain label does not drive outgoing queries.
+Saved dossiers read the original request and cluster without a migration.

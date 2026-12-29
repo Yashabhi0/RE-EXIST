@@ -46,6 +46,12 @@ def test_purpose_research_preserves_current_and_historical_timeframes() -> None:
     request = InvestigationRequest(mode="compare", objective="Compare recovery and creation")
     child = surviving_demand_request(request, relationship)
     assert child.objective == relationship.problem_description
+    seeded = InvestigationRequest(
+        mode="explore",
+        objective="Python lockfile drift",
+        target_repository=relationship.implementation.repository,
+    )
+    assert surviving_demand_request(seeded, relationship).objective == seeded.objective
 
     findings = problem_result()
     reference_time = datetime(2026, 1, 1, tzinfo=UTC)

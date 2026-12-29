@@ -15,7 +15,10 @@ def surviving_demand_request(
     return request.model_copy(
         update={
             "mode": InvestigationMode.BEFORELIFE,
-            "objective": hypothesis.problem_description[:2000],
+            # A user-seeded investigation already has a scoped objective.
+            "objective": request.objective
+            if request.target_repository
+            else hypothesis.problem_description[:2000],
             "target_repository": hypothesis.implementation.repository,
         }
     )

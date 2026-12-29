@@ -19,11 +19,13 @@ async def test_explore_follows_problem_into_recovery_and_preserves_comparison() 
 
     class Beforelife:
         async def investigate(self, child) -> InvestigationResult:
+            assert child.objective == request.objective
             events.append(("problem", child.target_repository))
             return problem
 
     class RepositoryResearch:
         async def discover(self, child, validated) -> LinkedDiscovery:
+            assert child.objective == request.objective
             events.append(("search", validated.cluster.canonical_title))
             relationship = OpportunityRelationship.model_validate(
                 {
@@ -43,6 +45,7 @@ async def test_explore_follows_problem_into_recovery_and_preserves_comparison() 
 
     class Afterlife:
         async def investigate(self, child, *, on_details) -> InvestigationResult:
+            assert child.objective == request.objective
             events.append(("recovery", child.target_repository))
             return InvestigationResult.model_validate(
                 {

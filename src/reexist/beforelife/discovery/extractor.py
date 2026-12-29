@@ -45,8 +45,8 @@ _CONSEQUENCE_CUES = (
 )
 
 
-def has_problem_context(body: str, terms: set[str]) -> bool:
-    """Require corroboration within one sentence of the bounded source extract."""
+def problem_sentence(body: str, terms: set[str]) -> str | None:
+    """Return the corroborating sentence from the bounded source extract."""
     cleaned, _ = sanitize_untrusted_text(body, max_chars=2400)
     for sentence in _SENTENCE_SPLIT_RE.split(cleaned):
         words = normalized(sentence)
@@ -54,8 +54,8 @@ def has_problem_context(body: str, terms: set[str]) -> bool:
             cue not in terms and f" {cue} " in f" {words} "
             for cue in _CONSEQUENCE_CUES + _WORKAROUND_CUES
         ):
-            return True
-    return False
+            return sentence.strip()
+    return None
 
 
 def assess_reliability(candidate: DiscoveryCandidate) -> EvidenceReliability:

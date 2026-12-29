@@ -34,7 +34,6 @@ async def investigate_recovery_candidate(
         update={
             "mode": InvestigationMode.AFTERLIFE,
             "target_repository": relationship.implementation.repository,
-            "objective": relationship.problem_description[:2000],
             "budget": request.budget.model_copy(update={"max_candidates": 1}),
         }
     )

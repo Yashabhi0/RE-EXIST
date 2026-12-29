@@ -39,6 +39,7 @@ from reexist.beforelife.gaps import CompetitiveGapAnalyzer
 from reexist.beforelife.intelligence import BeforelifeIntelligenceGateway
 from reexist.beforelife.mvp import MVPPlanner, MVPPlanningOutput
 from reexist.beforelife.solutions import SolutionDiscoveryService
+from reexist.discovery.context import research_query
 from reexist.intelligence.github import GitHubClient, GitHubConfig, GitHubDiscussionsClient
 from reexist.intelligence.pypi import PyPIClient, PyPIConfig
 from reexist.memory import InvestigationRepository
@@ -314,6 +315,7 @@ class BeforelifePipeline:
                 clusters = self._clusterer.cluster(observations, objective=request.objective)
                 completed_stages.append("problem_clustering")
                 primary = clusters[0]
+                topic = research_query(request.objective, primary.cluster.summary)
                 unknowns.extend(primary.uncertainties)
 
                 # BL-03: Demand Validation
@@ -324,7 +326,7 @@ class BeforelifePipeline:
                 if not budget_exhausted:
                     lang = request.languages[0] if request.languages else None
                     sol_res = await self._solution_discovery.discover(
-                        primary.cluster.canonical_title,
+                        topic,
                         investigation_id=inv_id,
                         preferences=request.preferences,
                         language=lang,
@@ -355,7 +357,7 @@ class BeforelifePipeline:
                 # BL-06: Adversarial Validation
                 if not budget_exhausted:
                     adversarial = await self._adversarial.validate(
-                        primary.cluster.canonical_title,
+                        topic,
                         investigation_id=inv_id,
                         demand=demand,
                         competitors=competitors,
