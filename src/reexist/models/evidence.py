@@ -35,6 +35,7 @@ class SourceMetadata(ReexistBaseModel):
     platform_item_id: str | None = Field(default=None, max_length=200)
     community_or_repo: str | None = Field(default=None, max_length=200)
     author_handle: str | None = Field(default=None, max_length=120)
+    author_is_bot: bool = Field(default=False, exclude_if=lambda value: not value)
     published_at: AwareDatetime | None = Field(default=None)
     retrieved_at: AwareDatetime = Field(default_factory=utc_now)
     engagement_score: int | None = Field(default=None, ge=0)

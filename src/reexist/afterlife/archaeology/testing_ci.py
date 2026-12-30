@@ -53,7 +53,7 @@ def assess_testing_and_ci(
     tests_presence: Literal["present", "absent_in_scope", "unknown"]
     if tests_present:
         tests_presence = "present"
-    elif structure.tree_truncated:
+    elif structure.tree_truncated is not False:
         tests_presence = "unknown"
     else:
         tests_presence = "absent_in_scope"
@@ -62,7 +62,7 @@ def assess_testing_and_ci(
     ci_presence: Literal["present", "absent_in_scope", "unknown"]
     if ci_present:
         ci_presence = "present"
-    elif structure.tree_truncated:
+    elif structure.tree_truncated is not False:
         ci_presence = "unknown"
     else:
         ci_presence = "absent_in_scope"

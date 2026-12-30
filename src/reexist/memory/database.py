@@ -192,7 +192,8 @@ class SQLiteDatabase:
             try:
                 yield conn
                 conn.commit()
-            except Exception:
+            except BaseException:
+                # Interruptions must not leak uncommitted writes into the next transaction.
                 conn.rollback()
                 raise
 

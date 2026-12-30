@@ -330,6 +330,7 @@ class AfterlifePipeline:
                 investigation_id=investigation_id,
                 repo=repo,
                 issue_limit=20,
+                preferences=request.preferences,
             )
             cand_errors.extend(history.errors)
             observed_at = utc_now()

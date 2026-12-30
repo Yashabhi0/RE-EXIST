@@ -37,7 +37,7 @@ class InspectionPlan(ReexistBaseModel):
     prioritized_paths: list[str] = Field(default_factory=list)
     skipped_paths: list[str] = Field(default_factory=list)
     estimated_bytes: int = Field(default=0, ge=0)
-    tree_truncated: bool = Field(default=False)
+    tree_truncated: bool | None = False
 
 
 def _path_priority(path: str) -> tuple[int, str]:

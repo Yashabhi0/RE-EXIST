@@ -45,6 +45,7 @@ class ForkCandidate(ReexistBaseModel):
     full_name: str = Field(min_length=1, max_length=300)
     html_url: AnyHttpUrl | None = Field(default=None)
     classification: ForkClassification
+    topics: list[str] | None = None
     pushed_at: AwareDatetime | None = Field(default=None)
     stargazers_count: int = Field(default=0, ge=0)
     archived: bool = Field(default=False)
@@ -149,12 +150,19 @@ def analyze_forks_and_successors(
     repository_name: str,
     forks: list[GitHubFork] | None = None,
     explicit_successor: str | None = None,
+    preferences: DiscoveryPreferences | None = None,
 ) -> SuccessorAnalysis:
     """Classify forks without treating a fork's existence alone as a viable successor."""
     target_name = repo.full_name if repo is not None else repository_name
     upstream_pushed: datetime | None = repo.pushed_at if repo is not None else None
     candidates: list[ForkCandidate] = []
     unknowns: list[str] = []
+    # A README reference must not reintroduce an excluded fork under the same slug.
+    excluded = {
+        fork.full_name.casefold()
+        for fork in forks or []
+        if preferences and exclusion(preferences, fork.full_name, "", fork.topics or [])[0]
+    }
 
     if explicit_successor:
         explicit_successor = _successor_slug(explicit_successor)
@@ -162,6 +170,8 @@ def analyze_forks_and_successors(
             unknowns.append(
                 "No distinct GitHub repository could be identified in the successor reference."
             )
+            explicit_successor = None
+        elif explicit_successor.casefold() in excluded:
             explicit_successor = None
     if explicit_successor:
         candidates.append(
@@ -177,9 +187,14 @@ def analyze_forks_and_successors(
         unknowns.append("Repository forks were not retrieved.")
     else:
         for fork in forks:
+            if fork.full_name.casefold() in excluded:
+                continue
             if explicit_successor and fork.full_name.lower() == explicit_successor.lower():
                 continue
-            if fork.archived:
+            if preferences and preferences.excluded_domains and not fork.topics:
+                classification = ForkClassification.UNVERIFIED_RELATIONSHIP
+                rationale = "Fork topics unavailable or empty. Domain eligibility unknown."
+            elif fork.archived:
                 classification = ForkClassification.UNMODIFIED_FORK
                 rationale = "Fork is archived."
             elif fork.pushed_at is None or upstream_pushed is None:
@@ -190,6 +205,7 @@ def analyze_forks_and_successors(
                 rationale = (
                     f"Fork pushed ({fork.pushed_at.date().isoformat()}) more recently "
                     f"than upstream ({upstream_pushed.date().isoformat()})."
+                    " Maintenance is unverified."
                 )
             else:
                 classification = ForkClassification.UNMODIFIED_FORK
@@ -198,6 +214,7 @@ def analyze_forks_and_successors(
             candidates.append(
                 ForkCandidate(
                     full_name=fork.full_name,
+                    topics=fork.topics,
                     html_url=fork.html_url,
                     classification=classification,
                     pushed_at=fork.pushed_at,
@@ -207,13 +224,10 @@ def analyze_forks_and_successors(
                 )
             )
 
-    has_maintained = any(
-        c.classification == ForkClassification.POTENTIALLY_MAINTAINED_FORK for c in candidates
-    )
+    # Only verified activity can set has_maintained_fork in the investigation workflow.
     return SuccessorAnalysis(
         repository=target_name,
         candidates=candidates,
-        has_maintained_fork=has_maintained,
         explicit_successor=explicit_successor,
         unknowns=unknowns,
     )

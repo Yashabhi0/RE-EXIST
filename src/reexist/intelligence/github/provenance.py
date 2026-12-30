@@ -31,6 +31,7 @@ from reexist.intelligence.github.models import (
     GitHubFileContent,
     GitHubIssue,
     GitHubLicenseInfo,
+    GitHubPullRequest,
     GitHubRelease,
     GitHubRepository,
     GitHubTree,
@@ -43,6 +44,7 @@ from reexist.models import (
     InvestigationError,
     PartialResultInfo,
     ReexistBaseModel,
+    SourceMetadata,
     SourceType,
     utc_now,
 )
@@ -205,7 +207,7 @@ def repository_to_evidence(
 
 
 def issue_to_evidence(
-    issue: GitHubIssue,
+    issue: GitHubIssue | GitHubPullRequest,
     *,
     repository: str,
     investigation_id: str,
@@ -213,19 +215,42 @@ def issue_to_evidence(
 ) -> EvidenceRecord:
     """Create a traceable EvidenceRecord from a GitHub issue or pull request."""
     ts = retrieved_at or utc_now()
-    source_type = SourceType.GITHUB_PR if issue.is_pull_request else SourceType.GITHUB_ISSUE
+    if isinstance(issue, GitHubPullRequest):
+        source_type = SourceType.GITHUB_PR
+        evidence_id = f"gh-pr-{issue.id}"
+        label = "PR"
+        state = "merged" if issue.merged_at else issue.state
+    else:
+        source_type = SourceType.GITHUB_PR if issue.is_pull_request else SourceType.GITHUB_ISSUE
+        evidence_id = f"gh-issue-{issue.id}"
+        label = "Issue"
+        state = issue.state
+    url = AnyUrl(str(issue.html_url))
     return EvidenceRecord(
-        evidence_id=f"gh-issue-{issue.id}",
+        evidence_id=evidence_id,
         investigation_id=investigation_id,
-        source_url=AnyUrl(str(issue.html_url)),
+        source_url=url,
         source_type=source_type,
+        metadata=SourceMetadata(
+            source_type=source_type,
+            source_url=url,
+            platform_item_id=str(issue.id),
+            community_or_repo=repository,
+            author_handle=issue.user.login if issue.user else None,
+            author_is_bot=issue.user.is_bot if issue.user else False,
+            published_at=issue.created_at,
+            retrieved_at=ts,
+        ),
         retrieved_at=ts,
         published_at=issue.created_at,
-        claim=f"Issue #{issue.number} ({issue.state}): {issue.title}",
+        claim=f"{label} #{issue.number} ({state}): {issue.title}",
         extract=(issue.body or issue.title)[:500],
         epistemic_status=ClaimEpistemicStatus.VERIFIED_OBSERVATION,
         reliability=EvidenceReliability.MODERATE,
-        notes=f"repository={repository}; resource_id=#{issue.number}",
+        notes=(
+            f"repository={repository}; resource_id=#{issue.number}; "
+            f"updated_at={issue.updated_at.isoformat()}"
+        ),
     )
 
 
@@ -363,6 +388,8 @@ async def collect_repository_snapshot(
         completed_stages.append("repository_tree")
         if tree.truncated:
             limitations.append("GitHub git tree response was truncated.")
+        elif tree.truncated is None:
+            limitations.append("GitHub git tree completeness was not reported.")
     except asyncio.CancelledError:
         raise
     except (GitHubClientError, ValidationError, ValueError) as exc:

@@ -63,6 +63,7 @@ def _demand_records(
         item
         for item in result.evidence
         if item.source_type in _DEMAND_SOURCES
+        and not (item.metadata and item.metadata.author_is_bot)
         and item.evidence_id not in result.historical_demand_ids
         and (_DEMAND.search(f"{item.claim} {item.extract}") or _DECLINE.search(item.claim))
     ]

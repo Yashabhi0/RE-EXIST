@@ -11,7 +11,6 @@ from reexist.models import (
     InvestigationRequest,
     InvestigationResult,
     InvestigationStatus,
-    MaintenanceStatus,
     PartialResultInfo,
     UnifiedVerdict,
     utc_now,
@@ -39,9 +38,7 @@ def to_shared_investigation_result(
                     AlternativeSolution(
                         name=fork.full_name,
                         url=fork.html_url,
-                        maintenance_status=fork.maintenance_status
-                        if fork.classification == ForkClassification.EXPLICIT_SUCCESSOR
-                        else MaintenanceStatus.LOW_ACTIVITY,
+                        maintenance_status=fork.maintenance_status,
                         summary=fork.rationale,
                         evidence_refs=fork.evidence_refs,
                     )

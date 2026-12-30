@@ -78,7 +78,7 @@ def detect_recovery_blockers(
                 category=BlockerCategory.INSUFFICIENT_EVIDENCE,
                 title="Insufficient technical archaeology evidence",
                 description="Repository structure and manifests could not be inspected.",
-                is_hard_blocker=True,
+                is_hard_blocker=archaeology is None,
             )
         )
     elif archaeology.inspection_complete and archaeology.structure.total_files_in_tree == 0:

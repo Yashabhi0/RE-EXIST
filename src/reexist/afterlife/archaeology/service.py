@@ -22,6 +22,7 @@ from reexist.afterlife.archaeology.testing_ci import TestAndCIAssessment, assess
 from reexist.intelligence.github import (
     GitHubClient,
     GitHubClientError,
+    GitHubResponseError,
     GitHubTree,
     to_investigation_error,
 )
@@ -65,7 +66,7 @@ class TechnicalArchaeologyAssessment(ReexistBaseModel):
         """Whether the planned static scope was covered, not whether tests passed."""
         return (
             self.structure is not None
-            and not self.structure.tree_truncated
+            and self.structure.tree_truncated is False
             and not self.partial_info.is_partial
             and not self.errors
             and not self.unsupported_files
@@ -103,7 +104,13 @@ class TechnicalArchaeologyService:
         except asyncio.CancelledError:
             raise
         except (GitHubClientError, ValidationError, ValueError) as exc:
-            errors.append(to_investigation_error(exc, component="afterlife.archaeology.tree"))
+            # A malformed page may contain many errors. Keep the diagnostic bounded.
+            error = (
+                GitHubResponseError("GitHub returned invalid repository tree metadata.")
+                if isinstance(exc, ValidationError)
+                else exc
+            )
+            errors.append(to_investigation_error(error, component="afterlife.archaeology.tree"))
             unknowns.append("Repository file tree could not be retrieved.")
             return TechnicalArchaeologyAssessment(
                 repository=full_name,
@@ -129,7 +136,7 @@ class TechnicalArchaeologyService:
                 claim=f"GitHub returned a repository tree for {full_name} at {content_ref}.",
                 extract=(
                     f"Tree {tree.sha} contains {len(tree.entries)} entries. "
-                    f"Truncated: {tree.truncated}."
+                    f"Truncated: {tree.truncated if tree.truncated is not None else 'unknown'}."
                 ),
                 reliability=EvidenceReliability.HIGH,
             )
@@ -137,6 +144,8 @@ class TechnicalArchaeologyService:
 
         if tree.truncated:
             unknowns.append("GitHub git tree was truncated; inspection scope is incomplete.")
+        elif tree.truncated is None:
+            unknowns.append("GitHub did not confirm whether the repository tree was complete.")
 
         manifests: list[ParsedManifest] = []
         python_files: list[PythonFileAnalysis] = []
@@ -256,7 +265,11 @@ class TechnicalArchaeologyService:
         unknowns.append("Test suite and CI runtime execution were not performed (read-only mode).")
 
         is_partial = bool(
-            errors or tree.truncated or plan.skipped_paths or budget_limited or unsupported_files
+            errors
+            or tree.truncated is not False
+            or plan.skipped_paths
+            or budget_limited
+            or unsupported_files
         )
         return TechnicalArchaeologyAssessment(
             repository=full_name,
