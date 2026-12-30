@@ -67,6 +67,7 @@ class TechnicalArchaeologyAssessment(ReexistBaseModel):
         return (
             self.structure is not None
             and self.structure.tree_truncated is False
+            and not self.structure.unsupported_entry_types
             and not self.partial_info.is_partial
             and not self.errors
             and not self.unsupported_files
@@ -142,6 +143,11 @@ class TechnicalArchaeologyService:
             )
         )
 
+        if structure.unsupported_entry_types:
+            unknowns.append(
+                "Repository tree contained unsupported entry type(s): "
+                + ", ".join(structure.unsupported_entry_types)
+            )
         if tree.truncated:
             unknowns.append("GitHub git tree was truncated; inspection scope is incomplete.")
         elif tree.truncated is None:

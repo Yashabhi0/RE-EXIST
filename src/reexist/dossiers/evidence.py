@@ -6,9 +6,16 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 
-from reexist.models import EvidenceRecord, EvidenceReference, InvestigationMode, ReexistBaseModel
+from reexist.models import (
+    EvidenceRecord,
+    EvidenceReference,
+    InvestigationMode,
+    ReexistBaseModel,
+    SourceType,
+)
 from reexist.models.assessments import ScoreBreakdown
 from reexist.models.cross_lifecycle import OpportunityRelationship, RelationshipStatus
+from reexist.models.evidence import valid_pr_evidence
 
 if TYPE_CHECKING:
     from reexist.dossiers.models import OpportunityDossier
@@ -37,6 +44,11 @@ class _EvidenceCatalog:
             key = record.evidence_id
             if standalone and record.investigation_id != dossier.investigation_id:
                 self.note(key, "evidence", "foreign_record")
+                continue
+            if record.source_type is SourceType.GITHUB_PR and not valid_pr_evidence(
+                record, dossier.target_repository or dossier.pr_repositories.get(key)
+            ):
+                self.note(key, "evidence", "source_mismatch")
                 continue
             if key in self.ambiguous:
                 continue

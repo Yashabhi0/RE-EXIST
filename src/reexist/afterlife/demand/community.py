@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from reexist.afterlife.demand.models import DemandObservation, DemandSignalKind
 from reexist.intelligence.github import GitHubIssue, GitHubPullRequest, issue_to_evidence
 from reexist.models import ClaimEpistemicStatus, EvidenceReliability, utc_now
-from reexist.models.evidence import CURRENT_DEMAND_WINDOW
+from reexist.models.evidence import CURRENT_DEMAND_WINDOW, matches_github_pr
 
 _COMPATIBILITY_RE = re.compile(
     r"\b(python\s*3\.\d+|compatibility|support\s+for|broken\s+on|fails\s+on|"
@@ -65,6 +65,7 @@ def analyze_community_demand(
     issues: list[GitHubIssue] | None = None,
     pull_requests: list[GitHubPullRequest] | None = None,
     historical_issue_ids: set[str] | None = None,
+    quarantined_notes: list[str] | None = None,
 ) -> list[DemandObservation]:
     """Extract non-bot community demand signals from bounded issues and pull requests."""
     observations: list[DemandObservation] = []
@@ -98,7 +99,19 @@ def analyze_community_demand(
             )
         )
 
+    seen_prs: dict[int, int] = {}
     for pr in pull_requests or []:
+        if pr.html_url is None or not matches_github_pr(pr.html_url, repository, pr.number):
+            if quarantined_notes is not None:
+                quarantined_notes.append(
+                    f"Rejected PR #{pr.number}: URL does not match GitHub repository "
+                    f"{repository} and pull request number."
+                )
+            continue
+        if seen_prs.setdefault(pr.id, pr.number) != pr.number:
+            if quarantined_notes is not None:
+                quarantined_notes.append(f"Rejected PR #{pr.number}: conflicting PR ID {pr.id}.")
+            continue
         if pr.user is None or pr.user.is_bot:
             continue
         blob = f"{pr.title}\n{pr.body or ''}"

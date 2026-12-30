@@ -70,6 +70,7 @@ class OpportunityRelationship(ReexistBaseModel):
 
 
 class CrossLifecycleDiscovery(ReexistBaseModel):
+    excluded_repositories: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     problems: list[ValidatedProblem] = Field(default_factory=list)
     relationships: list[OpportunityRelationship] = Field(default_factory=list)
     maintained_alternatives: list[RepositoryImplementation] = Field(default_factory=list)

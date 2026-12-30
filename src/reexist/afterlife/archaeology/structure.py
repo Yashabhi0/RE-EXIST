@@ -22,6 +22,7 @@ class RepositoryStructure(ReexistBaseModel):
     ci_workflow_paths: list[str] = Field(default_factory=list)
     manifest_paths: list[str] = Field(default_factory=list)
     vendored_or_generated_paths: list[str] = Field(default_factory=list)
+    unsupported_entry_types: list[str] = Field(default_factory=list)
     total_files_in_tree: int = Field(default=0, ge=0)
     tree_truncated: bool | None = False
 
@@ -49,7 +50,11 @@ def analyze_repository_structure(tree: GitHubTree) -> RepositoryStructure:
     }
 
     blob_count = 0
+    unsupported_types: set[str] = set()
     for entry in tree.entries:
+        if entry.type not in {"blob", "tree", "commit"}:
+            unsupported_types.add(str(entry.type))
+            continue
         if entry.type != "blob":
             continue
         blob_count += 1
@@ -96,6 +101,7 @@ def analyze_repository_structure(tree: GitHubTree) -> RepositoryStructure:
         ci_workflow_paths=sorted(ci_paths),
         manifest_paths=sorted(manifest_paths),
         vendored_or_generated_paths=sorted(vendored_paths)[:25],
+        unsupported_entry_types=sorted(unsupported_types),
         total_files_in_tree=blob_count,
         tree_truncated=tree.truncated,
     )

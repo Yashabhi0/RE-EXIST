@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from reexist.evidence.references import EvidenceIndex
 from reexist.models import (
@@ -18,6 +19,7 @@ from reexist.models import (
     ScoreDimension,
     SourceType,
 )
+from reexist.models.evidence import is_bot_login, valid_pr_evidence
 from reexist.scoring.evidence import independent_records
 
 _DEMAND_SOURCES = {
@@ -56,14 +58,31 @@ def _linked(references: Iterable[EvidenceReference], result: InvestigationResult
     return f" Evidence: {', '.join(ids[:8])}." if ids else ""
 
 
+def _is_eligible_demand_record(item: EvidenceRecord, result: InvestigationResult) -> bool:
+    if item.source_type not in _DEMAND_SOURCES:
+        return False
+    metadata = item.metadata
+    if item.source_type is SourceType.GITHUB_PR:
+        target = result.pr_repositories.get(item.evidence_id)
+        if not target or not valid_pr_evidence(item, target):
+            return False
+    if metadata and (metadata.author_is_bot or is_bot_login(metadata.author_handle)):
+        return False
+    if item.source_type in {SourceType.GITHUB_ISSUE, SourceType.GITHUB_PR} and (
+        item.evidence_id.startswith(("gh-issue-", "gh-pr-"))
+        or urlsplit(str(item.source_url)).hostname == "github.com"
+    ):
+        return bool(metadata and metadata.author_handle and metadata.author_is_bot is False)
+    return True
+
+
 def _demand_records(
     result: InvestigationResult,
 ) -> tuple[list[EvidenceRecord], list[EvidenceRecord]]:
     relevant = [
         item
         for item in result.evidence
-        if item.source_type in _DEMAND_SOURCES
-        and not (item.metadata and item.metadata.author_is_bot)
+        if _is_eligible_demand_record(item, result)
         and item.evidence_id not in result.historical_demand_ids
         and (_DEMAND.search(f"{item.claim} {item.extract}") or _DECLINE.search(item.claim))
     ]

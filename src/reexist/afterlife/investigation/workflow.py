@@ -313,6 +313,19 @@ class AfterlifePipeline:
                 )
             )
 
+        rejected: dict[str, str] = {}
+        if request.preferences:
+            for filtered in discovery_res.rejected_candidates:
+                rejected_repo = filtered.repository
+                blocked, reason = exclusion(
+                    request.preferences,
+                    rejected_repo.full_name,
+                    rejected_repo.description or "",
+                    rejected_repo.topics,
+                )
+                if blocked:
+                    rejected[rejected_repo.full_name.casefold()] = reason
+                    rejected[f"id:{rejected_repo.id}"] = reason
         checkpoint()
         for candidate in discovery_res.candidates:
             if not await coordinator.try_reserve_candidate():
@@ -330,6 +343,7 @@ class AfterlifePipeline:
                 investigation_id=investigation_id,
                 repo=repo,
                 issue_limit=20,
+                rejected=rejected,
                 preferences=request.preferences,
             )
             cand_errors.extend(history.errors)
@@ -429,6 +443,7 @@ class AfterlifePipeline:
                 pull_requests=prs or [],
             )
             cand_errors.extend(demand.errors)
+            cand_unknowns.extend(n for n in demand.unknowns if n.startswith("Rejected PR"))
             report_completion(
                 "demand", demand.partial_info.is_partial or bool(demand.errors), full_name
             )
@@ -496,7 +511,12 @@ class AfterlifePipeline:
                     verified = None
                 elif min(coordinator.remaining_requests, self._github.remaining_budget) >= 2:
                     verified = await verify_successor(
-                        self._github, candidate_successor, repo, investigation_id, preferences
+                        self._github,
+                        candidate_successor,
+                        repo,
+                        investigation_id,
+                        preferences,
+                        successors.excluded_repositories,
                     )
                 if verified is None:
                     successors.candidates.remove(candidate_successor)
@@ -506,6 +526,7 @@ class AfterlifePipeline:
                     successors.has_maintained_fork = True
                 else:
                     history.unknowns.append(candidate_successor.rationale)
+            rejected.update(successors.excluded_repositories)
             recovery = assess_recovery(
                 full_name,
                 dormancy=dormancy,

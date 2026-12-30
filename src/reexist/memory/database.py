@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 import threading
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from pathlib import Path
 
 from reexist.models import utc_now
@@ -138,6 +138,7 @@ class SQLiteDatabase:
         self.db_path = Path(db_path)
         self._conn: sqlite3.Connection | None = None
         self._lock = threading.RLock()
+        self._tx_depth = 0
 
     def connect(self) -> sqlite3.Connection:
         """Open (or return existing) SQLite connection with foreign keys enabled."""
@@ -158,7 +159,8 @@ class SQLiteDatabase:
     def initialize(self) -> int:
         """Apply pending schema migrations and return the current schema version."""
         with self.transaction() as conn:
-            conn.execute("BEGIN IMMEDIATE")
+            if self._tx_depth == 1 and not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -186,19 +188,46 @@ class SQLiteDatabase:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        """Yield a SQLite connection wrapped in an atomic, thread-safe transaction."""
+        """Yield a SQLite connection wrapped in an atomic, savepoint-safe transaction."""
         with self._lock:
             conn = self.connect()
+            depth = self._tx_depth
+            # Leave the outer BEGIN to SQLite or callers using BEGIN IMMEDIATE.
+            # A SAVEPOINT without an enclosing transaction would commit on RELEASE.
+            nested = depth > 0 or conn.in_transaction
+            savepoint = f"reexist_sp_{depth}"
+            if nested:
+                if not conn.in_transaction:
+                    conn.execute("BEGIN")
+                conn.execute(f"SAVEPOINT {savepoint}")
+            self._tx_depth += 1
             try:
                 yield conn
-                conn.commit()
+                if nested:
+                    conn.execute(f"RELEASE {savepoint}")
+                else:
+                    conn.commit()
             except BaseException:
-                # Interruptions must not leak uncommitted writes into the next transaction.
-                conn.rollback()
+                try:
+                    if nested:
+                        conn.execute(f"ROLLBACK TO {savepoint}")
+                        conn.execute(f"RELEASE {savepoint}")
+                    else:
+                        conn.rollback()
+                except BaseException:
+                    # Never reuse a connection whose rollback cannot be confirmed.
+                    self._conn = None
+                    with suppress(BaseException):
+                        conn.close()
                 raise
+            finally:
+                self._tx_depth = depth
 
     def close(self) -> None:
-        """Close the SQLite connection if open."""
-        if self._conn is not None:
-            self._conn.close()
-            self._conn = None
+        """Close the SQLite connection if open and no transaction is active."""
+        with self._lock:
+            if self._tx_depth > 0:
+                raise RuntimeError("Cannot close SQLiteDatabase during an active transaction.")
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None

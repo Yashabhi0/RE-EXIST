@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+    model_validator,
+)
 
 from reexist.intelligence.github.transport import GitHubRateLimitState
+from reexist.models.evidence import is_bot_login
 
 _REPO_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -81,10 +92,7 @@ class GitHubActor(GitHubApiModel):
 
     @property
     def is_bot(self) -> bool:
-        login = self.login.casefold()
-        return (self.type or "").casefold() == "bot" or any(
-            marker in login for marker in ("[bot]", "dependabot", "renovate", "github-actions")
-        )
+        return (self.type or "").casefold() == "bot" or is_bot_login(self.login)
 
 
 class GitHubLicenseSummary(GitHubApiModel):
@@ -123,6 +131,10 @@ class GitHubRepository(GitHubApiModel):
     @model_validator(mode="before")
     @classmethod
     def _extract_owner_login(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("topics") is None and "topics" in data:
+            # Null and omitted lists both leave domain eligibility unresolved.
+            data = dict(data)
+            del data["topics"]
         if isinstance(data, dict) and isinstance(data.get("owner"), dict):
             copied = dict(data)
             copied["owner"] = data["owner"].get("login", "")
@@ -297,7 +309,7 @@ class GitHubPullRequest(GitHubApiModel):
     title: str = Field(min_length=1)
     body: str | None = Field(default=None)
     state: str = Field(min_length=1)
-    html_url: AnyHttpUrl
+    html_url: AnyHttpUrl | None = None
     user: GitHubActor | None = Field(default=None)
     draft: bool = Field(default=False)
     merged_at: AwareDatetime | None = Field(default=None)
@@ -305,15 +317,37 @@ class GitHubPullRequest(GitHubApiModel):
     updated_at: AwareDatetime
     closed_at: AwareDatetime | None = Field(default=None)
 
+    @field_validator("html_url", mode="wrap")
+    @classmethod
+    def _quarantine_invalid_link(
+        cls, value: Any, handler: ValidatorFunctionWrapHandler
+    ) -> AnyHttpUrl | None:
+        # Preserve other PRs on the page. Unusable links cannot become citations.
+        try:
+            url: AnyHttpUrl | None = handler(value)
+            return url
+        except ValidationError:
+            return None
+
 
 class GitHubTreeEntry(GitHubApiModel):
     """Single entry in a GitHub git tree."""
 
     path: str = Field(min_length=1)
     mode: str = Field(min_length=1)
-    type: str = Field(min_length=1)
+    type: Literal["blob", "tree", "commit"]
     sha: str = Field(min_length=7)
     size: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_mode_and_type(self) -> GitHubTreeEntry:
+        if self.type == "tree" and self.mode != "040000":
+            raise ValueError(f"Invalid mode {self.mode!r} for tree entry.")
+        if self.type == "blob" and self.mode not in {"100644", "100755", "120000"}:
+            raise ValueError(f"Invalid mode {self.mode!r} for blob entry.")
+        if self.type == "commit" and self.mode != "160000":
+            raise ValueError(f"Invalid mode {self.mode!r} for commit entry.")
+        return self
 
 
 class GitHubTree(GitHubApiModel):

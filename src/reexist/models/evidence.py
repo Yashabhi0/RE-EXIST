@@ -3,13 +3,25 @@
 Status: Provisional foundation contracts (Phase 00).
 """
 
+import re
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field
 
 from reexist.models.enums import ClaimEpistemicStatus, EvidenceReliability, SourceType
 
 CURRENT_DEMAND_WINDOW = timedelta(days=180)
+
+_BOT_LOGIN_MARKERS = ("[bot]", "dependabot", "renovate", "github-actions")
+
+
+def is_bot_login(login: str | None) -> bool:
+    """Return True when an author handle matches known automated bot patterns."""
+    if not login:
+        return False
+    lowered = login.strip().casefold()
+    return any(marker in lowered for marker in _BOT_LOGIN_MARKERS)
 
 
 def utc_now() -> datetime:
@@ -35,7 +47,7 @@ class SourceMetadata(ReexistBaseModel):
     platform_item_id: str | None = Field(default=None, max_length=200)
     community_or_repo: str | None = Field(default=None, max_length=200)
     author_handle: str | None = Field(default=None, max_length=120)
-    author_is_bot: bool = Field(default=False, exclude_if=lambda value: not value)
+    author_is_bot: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     published_at: AwareDatetime | None = Field(default=None)
     retrieved_at: AwareDatetime = Field(default_factory=utc_now)
     engagement_score: int | None = Field(default=None, ge=0)
@@ -77,3 +89,32 @@ class EvidenceRecord(ReexistBaseModel):
             source_type=self.source_type,
             relevance_note=relevance_note,
         )
+
+
+def matches_github_pr(url: AnyUrl, repository: str, number: int) -> bool:
+    """Require the canonical GitHub pull path, including the requested number."""
+    parsed = urlsplit(str(url))
+    return (
+        parsed.scheme in {"http", "https"}
+        and parsed.netloc.casefold() == "github.com"
+        and re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repository) is not None
+        and number > 0
+        and parsed.path.removesuffix("/").casefold() == f"/{repository.casefold()}/pull/{number}"
+    )
+
+
+def valid_pr_evidence(record: EvidenceRecord, target: str | None = None) -> bool:
+    """Recheck saved provenance against the URL and the available investigation target."""
+    metadata = record.metadata
+    if not metadata or not metadata.community_or_repo or metadata.source_url != record.source_url:
+        return False
+    repository = metadata.community_or_repo
+    if target and repository.casefold() != target.casefold():
+        return False
+    match = re.match(r"(?:PR|Issue) #([1-9][0-9]{0,18}) ", record.claim)
+    if not match:
+        return False
+    number = match[1]
+    return (record.notes or "").casefold().startswith(
+        f"repository={repository.casefold()}; resource_id=#{number};"
+    ) and matches_github_pr(record.source_url, repository, int(number))

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from reexist.afterlife.discovery.models import DiscoveryCandidate
 from reexist.afterlife.discovery.service import RepositoryDiscoveryService
 from reexist.afterlife.dormancy import classify_dormancy, extract_maintenance_signals
+from reexist.afterlife.history.successors import canonical_repository
 from reexist.afterlife.investigation.models import AfterlifeCandidateReport
 from reexist.agent.maintained_alternatives import maintained_alternatives, successor_targets
 from reexist.agent.problem_hypothesis import repository_problem_hypothesis
@@ -23,6 +24,7 @@ from reexist.intelligence.github import (
     GitHubClient,
     GitHubClientError,
     GitHubNotFoundError,
+    GitHubRepository,
     commit_to_evidence,
     repository_to_evidence,
     to_investigation_error,
@@ -78,12 +80,21 @@ class CrossLifecycleRepositoryResearch:
         *,
         successors: tuple[str, ...] = (),
         exclude: str | None = None,
+        excluded_repositories: Mapping[str, str] | Iterable[str] = (),
     ) -> LinkedDiscovery:
         findings = LinkedDiscovery(CrossLifecycleDiscovery(problems=[problem]))
         start = self._github.requests_used
         try:
             async with asyncio.timeout(request.budget.max_duration_seconds):
-                await self._collect(request, problem, findings, start, successors, exclude)
+                await self._collect(
+                    request,
+                    problem,
+                    findings,
+                    start,
+                    successors,
+                    exclude,
+                    excluded_repositories,
+                )
         except TimeoutError:
             findings.incomplete = findings.budget_exhausted = True
             findings.discovery.uncertainties.append(
@@ -135,6 +146,9 @@ class CrossLifecycleRepositoryResearch:
                     if report.history
                     else (),
                     exclude=report.repository,
+                    excluded_repositories=(
+                        report.history.successors.excluded_repositories if report.history else ()
+                    ),
                 )
             except LinkedResearchCancelled as exc:
                 exc.findings.discovery.relationships.insert(0, assessed)
@@ -155,10 +169,43 @@ class CrossLifecycleRepositoryResearch:
         start: int,
         successors: tuple[str, ...],
         exclude: str | None,
+        excluded_repositories: Mapping[str, str] | Iterable[str] = (),
     ) -> None:
         limit = request.budget.max_candidates
         candidate_map: dict[str, DiscoveryCandidate] = {}
         seen: set[str] = {(exclude or "").casefold()}
+        seen.update(item.casefold() for item in excluded_repositories)
+        if isinstance(excluded_repositories, Mapping):
+            findings.discovery.excluded_repositories.update(excluded_repositories)
+
+        def eligible(repo: GitHubRepository, slug: str, *, summary: bool) -> bool:
+            id_key = f"id:{repo.id}"
+            if id_key in seen:
+                return False
+            reason = ""
+            if not canonical_repository(repo, slug) or repo.disabled:
+                reason = "Invalid repository identity or disabled repository."
+            elif request.preferences:
+                blocked, note = exclusion(
+                    request.preferences, slug, f"{repo.name} {repo.description or ''}", repo.topics
+                )
+                if blocked:
+                    reason = note
+                elif request.preferences.excluded_domains and (
+                    "topics" not in repo.model_fields_set or (summary and not repo.topics)
+                ):
+                    reason = "Repository topics unavailable. Domain eligibility unknown."
+                elif note:
+                    findings.discovery.uncertainties.append(f"{slug}: {note}")
+            if reason:
+                seen.add(id_key)
+                findings.discovery.excluded_repositories.update(
+                    {slug.casefold(): reason, id_key: reason}
+                )
+                findings.discovery.uncertainties.append(f"{slug}: {reason}")
+                return False
+            return True
+
         for slug in successors[:limit]:
             key = slug.casefold()
             if key in seen:
@@ -168,21 +215,14 @@ class CrossLifecycleRepositoryResearch:
                 self._mark_exhausted(findings)
                 break
             try:
-                if request.preferences and exclusion(request.preferences, slug, "", [])[0]:
-                    continue
-                repo = await self._github.get_repository(slug)
                 if request.preferences:
-                    blocked, note = exclusion(
-                        request.preferences,
-                        repo.full_name,
-                        f"{repo.name} {repo.description or ''}",
-                        repo.topics,
-                    )
+                    blocked, reason = exclusion(request.preferences, slug, "", [])
                     if blocked:
+                        findings.discovery.excluded_repositories[key] = reason
                         continue
-                    if note:
-                        findings.discovery.uncertainties.append(f"{slug}: {note}")
-                candidate_map[key] = DiscoveryCandidate(repository=repo)
+                repo = await self._github.get_repository(slug)
+                if eligible(repo, slug, summary=False):
+                    candidate_map[key] = DiscoveryCandidate(repository=repo)
             except (GitHubClientError, ValidationError, ValueError) as exc:
                 self._record_error(findings, exc)
 
@@ -202,13 +242,29 @@ class CrossLifecycleRepositoryResearch:
             findings.discovery.uncertainties.extend(search.unknowns)
             findings.incomplete |= search.partial_info.is_partial
             findings.budget_exhausted |= search.partial_info.budget_exhausted
+            for filtered in search.rejected_candidates:
+                if request.preferences:
+                    repo = filtered.repository
+                    blocked, reason = exclusion(
+                        request.preferences, repo.full_name, repo.description or "", repo.topics
+                    )
+                    if blocked:
+                        # Keep rejected search hits out of public repository listings.
+                        id_key = f"id:{repo.id}"
+                        seen.update((repo.full_name.casefold(), id_key))
+                        findings.discovery.excluded_repositories[id_key] = reason
             for candidate in search.candidates:
-                key = candidate.repository.full_name.casefold()
-                if key not in seen:
+                repo = candidate.repository
+                key = repo.full_name.casefold()
+                if key in seen:
+                    continue
+                seen.add(key)
+                if eligible(repo, repo.full_name, summary=True):
                     candidate_map[key] = candidate
-                    seen.add(key)
 
         for candidate in list(candidate_map.values())[:limit]:
+            if f"id:{candidate.repository.id}" in seen:
+                continue
             relationship, evidence = await self._inspect(
                 request, problem, candidate, findings, start
             )

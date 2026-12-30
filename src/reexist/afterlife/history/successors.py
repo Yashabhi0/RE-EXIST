@@ -61,6 +61,7 @@ class SuccessorAnalysis(ReexistBaseModel):
     candidates: list[ForkCandidate] = Field(default_factory=list)
     has_maintained_fork: bool = Field(default=False)
     explicit_successor: str | None = Field(default=None)
+    excluded_repositories: dict[str, str] = Field(default_factory=dict)
     unknowns: list[str] = Field(default_factory=list)
 
 
@@ -88,31 +89,55 @@ def _successor_slug(statement: str) -> str | None:
     return f"{owner}/{name}"
 
 
+def canonical_repository(repo: GitHubRepository | GitHubFork, slug: str) -> bool:
+    """Check all available identity fields before using a provider link."""
+    try:
+        owner, name = parse_repo_slug(slug)
+    except ValueError:
+        return False
+    url = urlsplit(str(repo.html_url))
+    return (
+        url.netloc.casefold() == "github.com"
+        and url.path.removesuffix("/").casefold() == f"/{slug.casefold()}"
+        and repo.full_name.casefold() == slug.casefold()
+        and (repo.owner if isinstance(repo, GitHubRepository) else repo.owner_login).casefold()
+        == owner.casefold()
+        and (not isinstance(repo, GitHubRepository) or repo.name.casefold() == name.casefold())
+    )
+
+
 async def verify_successor(
     client: GitHubClient,
     candidate: ForkCandidate,
     upstream: GitHubRepository,
     investigation_id: str,
     preferences: DiscoveryPreferences | None = None,
+    rejected: dict[str, str] | None = None,
 ) -> list[EvidenceRecord] | None:
     """Return None for an excluded successor, empty evidence for unverified activity."""
     slug = candidate.full_name
     try:
         repo = await client.get_repository(slug)
-        if (
-            repo.id == upstream.id
-            or repo.full_name.casefold() != slug.casefold()
-            or f"{repo.owner}/{repo.name}".casefold() != slug.casefold()
-            or repo.html_url.host != "github.com"
-            or (repo.html_url.path or "").strip("/").casefold() != slug.casefold()
-        ):
+        blocked = rejected if rejected is not None else {}
+        key = slug.casefold()
+        id_key = f"id:{repo.id}"
+        if key in blocked or id_key in blocked:
+            blocked.setdefault(key, blocked.get(id_key, "Previously excluded repository."))
+            return None
+        if repo.id == upstream.id or not canonical_repository(repo, slug):
+            candidate.html_url = None
+            blocked[key] = "Successor identity could not be verified."
             return []
-        if preferences and preferences.excluded_domains:
-            if "topics" not in repo.model_fields_set:
-                candidate.rationale = "Successor topics unavailable. Domain eligibility unknown."
-                return []
-            if exclusion(preferences, repo.full_name, repo.description or "", repo.topics)[0]:
+        if preferences:
+            denied, reason = exclusion(preferences, slug, repo.description or "", repo.topics)
+            if denied:
+                blocked[key] = blocked[id_key] = reason
                 return None
+            # A full repository response can explicitly confirm an empty topic list.
+            if preferences.excluded_domains and "topics" not in repo.model_fields_set:
+                candidate.rationale = "Successor topics unavailable. Domain eligibility unknown."
+                blocked[key] = blocked[id_key] = candidate.rationale
+                return []
         if repo.archived or repo.disabled or client.remaining_budget <= 0:
             return []
         commits = await client.list_commits(slug, max_pages=1, max_items=10)
@@ -151,6 +176,7 @@ def analyze_forks_and_successors(
     forks: list[GitHubFork] | None = None,
     explicit_successor: str | None = None,
     preferences: DiscoveryPreferences | None = None,
+    rejected: dict[str, str] | None = None,
 ) -> SuccessorAnalysis:
     """Classify forks without treating a fork's existence alone as a viable successor."""
     target_name = repo.full_name if repo is not None else repository_name
@@ -158,11 +184,23 @@ def analyze_forks_and_successors(
     candidates: list[ForkCandidate] = []
     unknowns: list[str] = []
     # A README reference must not reintroduce an excluded fork under the same slug.
-    excluded = {
-        fork.full_name.casefold()
-        for fork in forks or []
-        if preferences and exclusion(preferences, fork.full_name, "", fork.topics or [])[0]
-    }
+    excluded = dict(rejected or {})
+    for fork in forks or []:
+        fork_key = fork.full_name.casefold()
+        if preferences:
+            blocked, reason = exclusion(preferences, fork.full_name, "", fork.topics or [])
+            if blocked:
+                excluded[fork_key] = excluded[f"id:{fork.id}"] = (
+                    reason or "Excluded by discovery preferences."
+                )
+                continue
+        if not canonical_repository(fork, fork.full_name) or (repo and fork.id == repo.id):
+            excluded[fork_key] = excluded[f"id:{fork.id}"] = "Invalid canonical fork identity."
+            unknowns.append(f"Rejected fork '{fork.full_name}' due to identity mismatch.")
+
+    for fork in forks or []:
+        if prior_reason := excluded.get(f"id:{fork.id}"):
+            excluded[fork.full_name.casefold()] = prior_reason
 
     if explicit_successor:
         explicit_successor = _successor_slug(explicit_successor)
@@ -173,6 +211,13 @@ def analyze_forks_and_successors(
             explicit_successor = None
         elif explicit_successor.casefold() in excluded:
             explicit_successor = None
+        elif preferences:
+            blocked, reason = exclusion(preferences, explicit_successor, "", [])
+            if blocked:
+                excluded[explicit_successor.casefold()] = (
+                    reason or "Excluded by discovery preferences."
+                )
+                explicit_successor = None
     if explicit_successor:
         candidates.append(
             ForkCandidate(
@@ -229,5 +274,6 @@ def analyze_forks_and_successors(
         repository=target_name,
         candidates=candidates,
         explicit_successor=explicit_successor,
+        excluded_repositories=excluded,
         unknowns=unknowns,
     )
