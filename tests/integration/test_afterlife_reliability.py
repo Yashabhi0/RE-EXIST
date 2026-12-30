@@ -1,5 +1,6 @@
 """Offline regressions for AFTERLIFE recommendation reliability."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -7,11 +8,13 @@ import pytest
 from tests.integration.test_afterlife_pipeline import _make_gh_transport
 
 from reexist.afterlife.recovery import compare_recovery_strategies
+from reexist.agent.orchestrator import AgentOrchestrator
 from reexist.dossiers import OpportunityDossier, render_json, render_markdown
 from reexist.dossiers.saved import load_dossier
 from reexist.memory import SQLiteDatabase
-from reexist.models import InvestigationRequest
+from reexist.models import InvestigationRequest, InvestigationResult
 from reexist.runtime import FoundationDetails, InvestigationRuntime
+from reexist.scoring.rubric import OpportunityScorer
 
 
 def _date(days):
@@ -37,7 +40,16 @@ def _issues(days=5, state="open"):
     ]
 
 
-async def _run(*, truncated=False, successor=None, missing_releases=False, budget=30, **kwargs):
+async def _run(
+    *,
+    truncated=False,
+    successor=None,
+    preferences=None,
+    missing_releases=False,
+    cancel_at=None,
+    budget=30,
+    **kwargs,
+):
     github = _make_gh_transport(**kwargs)
     calls = []
 
@@ -47,6 +59,8 @@ async def _run(*, truncated=False, successor=None, missing_releases=False, budge
         if request.url.host != "api.github.com":
             raise AssertionError(request.url)
         assert request.method == "GET"
+        if cancel_at and cancel_at in path:
+            raise asyncio.CancelledError
         if missing_releases and path.endswith("/releases"):
             return httpx.Response(403)
         if path.startswith("/repos/next/"):
@@ -72,6 +86,7 @@ async def _run(*, truncated=False, successor=None, missing_releases=False, budge
         result = await runtime.investigate(
             InvestigationRequest(
                 mode="afterlife",
+                preferences=preferences,
                 objective="Evaluate CLI recovery",
                 target_repository="org/tool",
                 budget={"max_requests": budget, "max_candidates": 1},
@@ -79,7 +94,8 @@ async def _run(*, truncated=False, successor=None, missing_releases=False, budge
         )
         assert len(calls) <= budget
         saved = runtime.repository.get_saved(result.investigation_id)
-        report = FoundationDetails.model_validate_json(saved[2]).afterlife.candidate_reports[0]
+        reports = FoundationDetails.model_validate_json(saved[2]).afterlife.candidate_reports
+        report = reports[0] if reports or not cancel_at else None
         dossier = load_dossier(runtime.repository, result.investigation_id)
         assert OpportunityDossier.model_validate_json(render_json(dossier)) == dossier
         return result, report, dossier, calls
@@ -113,7 +129,7 @@ async def test_releases_survive_classification_and_exports(count):
             id=i,
             tag_name=f"v{i}.0",
             created_at=_date(510 + i),
-            published_at=_date(505) if i == 1 else None,
+            published_at=_date(504 + i),
             html_url=f"https://github.com/org/tool/releases/tag/v{i}.0",
         )
         for i in range(1, count + 1)
@@ -240,3 +256,207 @@ async def test_recent_issue_survives_historical_report_by_same_author(monkeypatc
 async def test_missing_license_still_blocks_revival():
     result, _, _, _ = await _run(license_spdx=None, issues_payload=_issues(), truncated=True)
     assert result.verdict == "pass"
+
+
+@pytest.mark.parametrize(
+    ("days", "state", "title", "score"),
+    [
+        (5, "closed", "Workaround", None),
+        (1000, "closed", "Workaround", None),
+        (181, "open", "Build notes", None),
+        (5, "open", "Workaround", 75),
+    ],
+)
+async def test_timeline_issue_eligibility_precedes_keywords(days, state, title, score):
+    rows = _issues(days, state)
+    for row in rows:
+        row["title"] = f"{title} for build {row['id']}"
+    result, report, dossier, _ = await _run(issues_payload=rows)
+    assert report.demand.status == "unknown"
+    for output in (render_markdown(dossier), render_json(dossier)):
+        assert all(row["title"] in output for row in rows)
+    assert result.score_breakdown.demand_evidence_score == score
+    expected = {"gh-issue-1", "gh-issue-2"} if score is None else set()
+    assert report.demand.historical_evidence_ids == set(result.historical_demand_ids) == expected
+
+
+async def test_closed_workaround_does_not_amplify_current_demand():
+    rows = _issues()
+    rows[0].update(title="Workaround for build", state="closed", closed_at=_date(5))
+    rows[1].update(title="Workaround for installation")
+    current, _, _, _ = await _run(issues_payload=rows[1:])
+    mixed, _, _, _ = await _run(issues_payload=rows)
+    assert (
+        mixed.score_breakdown.demand_evidence_score
+        == (current.score_breakdown.demand_evidence_score)
+        == 60
+    )
+
+
+@pytest.mark.parametrize(
+    ("topics", "expected"),
+    [
+        (["gaming"], "excluded"),
+        (["cli"], "active"),
+        (None, "unknown"),
+        (["cli", "games"], "excluded"),
+        ([], "active"),
+    ],
+)
+async def test_successor_topics_checked_before_activity(topics, expected):
+    transport = _make_gh_transport(full_name="next/tool.v2", pushed_days_ago=3)
+
+    def metadata(request):
+        response = transport.handler(request)
+        if request.url.path.endswith("/tool.v2") and topics is not None:
+            return httpx.Response(200, json=dict(response.json(), topics=topics))
+        return response
+
+    result, report, _, calls = await _run(
+        readme_text="Project moved to https://github.com/next/tool.v2/?tab=readme#install",
+        successor=httpx.MockTransport(metadata),
+        preferences={"excluded_domains": ["gaming"]},
+    )
+    assert calls.count("/repos/next/tool.v2") == 1
+    assert ("/repos/next/tool.v2/commits" in calls) == (expected == "active")
+    assert report.history.successors.has_maintained_fork == (expected == "active")
+    if expected == "excluded":
+        assert not result.alternatives
+        assert not report.history.successors.candidates
+        assert not any("next/tool.v2" in str(e.source_url) for e in result.evidence)
+        blocked, _, _, blocked_calls = await _run(
+            readme_text="Project moved to https://github.com/next/tool.v2/?tab=readme#install",
+            preferences={"excluded_opportunities": ["next/tool.v2"]},
+        )
+        assert "/repos/next/tool.v2" not in blocked_calls
+        assert not blocked.alternatives
+        assert result.verdict == blocked.verdict
+        assert result.opportunity_score == blocked.opportunity_score
+    else:
+        assert result.alternatives[0].maintenance_status == expected
+
+
+def _workarounds(days, mixed):
+    rows = _issues(days, "closed")
+    if mixed:
+        rows[1] = _issues()[1]
+    for row in rows:
+        row["title"] = f"Workaround for build {row['id']}"
+    return rows
+
+
+@pytest.mark.parametrize("stage", ["/pulls", "/git/trees/", "/license"])
+@pytest.mark.parametrize(("days", "mixed"), [(5, False), (1000, False), (5, True)])
+async def test_checkpoint_demand_matches_completion(stage, days, mixed):
+    rows = _workarounds(days, mixed)
+    complete, _, _, _ = await _run(issues_payload=rows)
+    result, _, dossier, _ = await _run(issues_payload=rows, cancel_at=stage)
+    assert result.status == "cancelled"
+    assert complete.score_breakdown.demand_evidence_score == (60 if mixed else None)
+    assert (
+        result.score_breakdown.demand_evidence_score
+        == complete.score_breakdown.demand_evidence_score
+    )
+    assert result.historical_demand_ids == complete.historical_demand_ids
+    for text in (render_markdown(dossier), render_json(dossier)):
+        assert all(row["title"] in text for row in rows)
+
+
+@pytest.mark.parametrize(
+    ("published", "draft", "expected"),
+    [
+        (0, True, "potentially_dormant"),
+        (0, False, "potentially_dormant"),
+        (1, True, "potentially_dormant"),
+        (2, True, "stable_complete"),
+    ],
+)
+async def test_release_publication_required_for_maturity(published, draft, expected):
+    releases = [
+        dict(
+            id=i,
+            tag_name=f"v{i}",
+            created_at=_date(600 if i <= published else 5),
+            draft=i > published and draft,
+            html_url=f"https://github.com/org/tool/releases/tag/v{i}",
+        )
+        for i in range(1, published + 3)
+    ]
+    for rel in releases[:published]:
+        rel["published_at"] = _date(500)
+    for rel in releases[published:]:
+        rel["body"] = "Project moved to next/tool.v2"
+    _, report, dossier, calls = await _run(releases_payload=releases)
+    assert report.dormancy.status == expected
+    assert report.dormancy.signals.total_releases == published
+    assert report.dormancy.signals.days_since_last_release == (500 if published else None)
+    for rel in releases[published:]:
+        record = next(e for e in dossier.evidence if str(e.source_url) == rel["html_url"])
+        assert record.published_at is None
+    assert "/repos/next/tool.v2" not in calls
+    for text in (render_markdown(dossier), render_json(dossier)):
+        assert all(rel["html_url"] in text for rel in releases)
+        assert ("Draft" if draft else "Publication unverified") in text
+
+
+async def test_release_drafts_do_not_override_explicit_stability():
+    drafts = [
+        dict(
+            id=i,
+            tag_name=f"v{i}",
+            created_at=_date(5),
+            draft=True,
+            published_at=None,
+            html_url=f"https://github.com/org/tool/releases/tag/v{i}",
+        )
+        for i in (1, 2)
+    ]
+    _, report, _, _ = await _run(releases_payload=drafts, readme_text="Feature-complete library.")
+    assert report.dormancy.status == "stable_complete"
+    assert report.dormancy.signals.total_releases == 0
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+async def test_explore_historical_exclusions_survive_rescoring(mixed):
+    al, _, _, _ = await _run(issues_payload=_workarounds(5, mixed))
+    bl = InvestigationResult(
+        request_id=al.request_id,
+        mode="beforelife",
+        status="completed",
+        summary="Control",
+        verdict="investigate",
+        started_at=al.started_at,
+        completed_at=al.completed_at,
+    )
+    request = InvestigationRequest(mode="explore", objective="Review CLI project")
+    merged = AgentOrchestrator()._merge_results(request, bl, al)
+    saved = InvestigationResult.model_validate_json(merged.model_dump_json())
+    assert saved.historical_demand_ids == al.historical_demand_ids
+    assert OpportunityScorer().score_opportunity(saved).demand_evidence_score == (
+        60 if mixed else None
+    )
+
+
+async def test_explore_missing_and_unmatched_eligibility_metadata():
+    al, _, _, _ = await _run(issues_payload=_issues())
+    legacy = InvestigationResult.model_validate(al.model_dump(exclude={"historical_demand_ids"}))
+    assert legacy.historical_demand_ids == []
+    bl = InvestigationResult(
+        request_id=al.request_id,
+        mode="beforelife",
+        status="completed",
+        summary="Control",
+        verdict="investigate",
+        started_at=al.started_at,
+        completed_at=al.completed_at,
+        # A dangling ID must not suppress a current record belonging to the other source.
+        historical_demand_ids=["missing-id", "gh-issue-1"],
+    )
+    merged = AgentOrchestrator()._merge_results(
+        InvestigationRequest(mode="explore", objective="Review CLI project"), bl, legacy
+    )
+    assert not merged.historical_demand_ids
+    assert (
+        OpportunityScorer().score_opportunity(merged).demand_evidence_score
+        == al.score_breakdown.demand_evidence_score
+    )

@@ -108,6 +108,10 @@ class AfterlifeInvestigationOutput(ReexistBaseModel):
     status: InvestigationStatus
     discovery: DiscoveryResult | None = Field(default=None)
     candidate_reports: list[AfterlifeCandidateReport] = Field(default_factory=list)
+    # In-progress evidence can precede its candidate report during cancellation.
+    checkpoint_historical_ids: list[str] = Field(
+        default_factory=list, exclude_if=lambda ids: not ids
+    )
     evidence: list[EvidenceRecord] = Field(default_factory=list)
     unknowns: list[str] = Field(default_factory=list)
     errors: list[InvestigationError] = Field(default_factory=list)

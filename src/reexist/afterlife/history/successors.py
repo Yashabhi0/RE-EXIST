@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from pydantic import AnyHttpUrl, AwareDatetime, Field
 
 from reexist.afterlife.dormancy import classify_dormancy, extract_maintenance_signals
+from reexist.discovery.preferences import DiscoveryPreferences, exclusion
 from reexist.intelligence.github import (
     GitHubClient,
     GitHubClientError,
@@ -91,8 +92,9 @@ async def verify_successor(
     candidate: ForkCandidate,
     upstream: GitHubRepository,
     investigation_id: str,
-) -> list[EvidenceRecord]:
-    """Require matching public metadata and recent meaningful commits for active status."""
+    preferences: DiscoveryPreferences | None = None,
+) -> list[EvidenceRecord] | None:
+    """Return None for an excluded successor, empty evidence for unverified activity."""
     slug = candidate.full_name
     try:
         repo = await client.get_repository(slug)
@@ -102,10 +104,15 @@ async def verify_successor(
             or f"{repo.owner}/{repo.name}".casefold() != slug.casefold()
             or repo.html_url.host != "github.com"
             or (repo.html_url.path or "").strip("/").casefold() != slug.casefold()
-            or repo.archived
-            or repo.disabled
-            or client.remaining_budget <= 0
         ):
+            return []
+        if preferences and preferences.excluded_domains:
+            if "topics" not in repo.model_fields_set:
+                candidate.rationale = "Successor topics unavailable. Domain eligibility unknown."
+                return []
+            if exclusion(preferences, repo.full_name, repo.description or "", repo.topics)[0]:
+                return None
+        if repo.archived or repo.disabled or client.remaining_budget <= 0:
             return []
         commits = await client.list_commits(slug, max_pages=1, max_items=10)
     except (GitHubClientError, ValueError):

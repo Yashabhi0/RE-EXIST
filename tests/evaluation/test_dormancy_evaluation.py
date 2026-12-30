@@ -251,6 +251,7 @@ def test_stable_heuristic_needs_mature_releases_and_low_issue_pressure() -> None
             id=i,
             tag_name=f"v1.{i}.0",
             created_at=now - timedelta(days=900 - i * 40),
+            published_at=now - timedelta(days=899 - i * 40),
             html_url=f"https://github.com/org/heuristic/releases/tag/v1.{i}.0",
         )
         for i in range(1, 4)

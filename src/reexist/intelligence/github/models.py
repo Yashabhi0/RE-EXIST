@@ -192,6 +192,11 @@ class GitHubRelease(GitHubApiModel):
     html_url: AnyHttpUrl
     author: GitHubActor | None = Field(default=None)
 
+    @property
+    def confirmed_publication(self) -> AwareDatetime | None:
+        """Creation timestamps and draft metadata do not establish publication."""
+        return None if self.draft else self.published_at
+
 
 class GitHubContributor(GitHubApiModel):
     """Typed repository contributor summary."""

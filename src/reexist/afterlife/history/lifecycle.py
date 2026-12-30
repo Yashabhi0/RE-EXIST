@@ -141,7 +141,7 @@ def extract_project_lifecycle(
         unknowns.append("README text was not available for purpose/lifecycle extraction.")
 
     for rel in (releases or [])[:10]:
-        if rel.body:
+        if rel.confirmed_publication is not None and rel.body:
             for match in _DISCONTINUATION_LINE_RE.finditer(rel.body):
                 quote = match.group(1).strip()
                 if quote:

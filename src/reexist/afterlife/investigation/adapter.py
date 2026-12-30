@@ -114,7 +114,8 @@ def to_shared_investigation_result(
         risks=risks,
         evidence=evidence,
         historical_demand_ids=sorted(
-            {
+            set(output.checkpoint_historical_ids)
+            | {
                 evidence_id
                 for report in output.candidate_reports
                 if report.demand

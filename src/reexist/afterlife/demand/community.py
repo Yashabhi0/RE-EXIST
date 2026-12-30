@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from reexist.afterlife.demand.models import DemandObservation, DemandSignalKind
 from reexist.intelligence.github import GitHubIssue, GitHubPullRequest, issue_to_evidence
@@ -58,25 +58,33 @@ def _classify_text(text: str) -> DemandSignalKind | None:
     return None
 
 
+def is_historical(item: GitHubIssue | GitHubPullRequest, now: datetime) -> bool:
+    """Apply the same eligibility rule before and after demand classification."""
+    return (
+        item.state.casefold() != "open"
+        or item.closed_at is not None
+        or not timedelta(0) <= now - item.updated_at <= CURRENT_DEMAND_WINDOW
+    )
+
+
 def analyze_community_demand(
     *,
     repository: str,
     investigation_id: str,
     issues: list[GitHubIssue] | None = None,
     pull_requests: list[GitHubPullRequest] | None = None,
+    historical_issue_ids: set[str] | None = None,
 ) -> list[DemandObservation]:
     """Extract non-bot community demand signals from bounded issues and pull requests."""
     observations: list[DemandObservation] = []
     now = utc_now()
 
-    def historical(item: GitHubIssue | GitHubPullRequest) -> bool:
-        return (
-            item.state.casefold() != "open"
-            or item.closed_at is not None
-            or not timedelta(0) <= now - item.updated_at <= CURRENT_DEMAND_WINDOW
-        )
-
     for issue in issues or []:
+        # Timeline evidence reaches shared scoring even without a demand observation.
+        historical_only = is_historical(issue, now)
+        ev = issue_to_evidence(issue, repository=repository, investigation_id=investigation_id)
+        if historical_only and historical_issue_ids is not None:
+            historical_issue_ids.add(ev.evidence_id)
         author = issue.user.login if issue.user else None
         if _is_bot(author):
             continue
@@ -84,11 +92,6 @@ def analyze_community_demand(
         kind = _classify_text(blob)
         if kind is None:
             continue
-        ev = issue_to_evidence(
-            issue,
-            repository=repository,
-            investigation_id=investigation_id,
-        )
         observations.append(
             DemandObservation(
                 observation_id=f"gh-issue-dem-{issue.id}",
@@ -99,7 +102,7 @@ def analyze_community_demand(
                 source_url=issue.html_url,
                 author_login=author,
                 observed_at=issue.updated_at,
-                historical_only=historical(issue),
+                historical_only=historical_only,
                 evidence_record=ev,
             )
         )
@@ -122,7 +125,7 @@ def analyze_community_demand(
                 source_url=pr.html_url,
                 author_login=author,
                 observed_at=pr.updated_at,
-                historical_only=historical(pr) or pr.merged_at is not None,
+                historical_only=is_historical(pr, now) or pr.merged_at is not None,
             )
         )
 
