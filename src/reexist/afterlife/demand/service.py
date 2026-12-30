@@ -207,11 +207,14 @@ class SurvivingDemandService:
             DemandSignalKind.REPLACEMENT_REQUEST,
             DemandSignalKind.DOWNSTREAM_DEPENDENCY,
         }
+        current = [obs for obs in deduped if not obs.historical_only]
+        if len(current) < len(deduped):
+            unknowns.append("Closed or out-of-window reports do not establish current demand.")
         independent_pos = sum(
-            1 for obs in deduped if obs.is_independent and obs.kind in positive_kinds
+            1 for obs in current if obs.is_independent and obs.kind in positive_kinds
         )
         negative_count = sum(
-            1 for obs in deduped if obs.kind == DemandSignalKind.DECLINING_RELEVANCE
+            1 for obs in current if obs.kind == DemandSignalKind.DECLINING_RELEVANCE
         )
 
         contradictions: list[str] = []

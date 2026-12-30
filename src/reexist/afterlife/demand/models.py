@@ -54,6 +54,7 @@ class DemandObservation(ReexistBaseModel):
     author_login: str | None = Field(default=None)
     observed_at: AwareDatetime = Field(default_factory=utc_now)
     is_independent: bool = Field(default=True)
+    historical_only: bool = False
     evidence_record: EvidenceRecord | None = Field(default=None)
 
 
@@ -71,3 +72,11 @@ class DemandAssessment(ReexistBaseModel):
     evidence: list[EvidenceRecord] = Field(default_factory=list)
     errors: list[InvestigationError] = Field(default_factory=list)
     partial_info: PartialResultInfo = Field(default_factory=PartialResultInfo)
+
+    @property
+    def historical_evidence_ids(self) -> set[str]:
+        return {
+            obs.evidence_record.evidence_id
+            for obs in self.observations
+            if obs.historical_only and obs.evidence_record
+        }

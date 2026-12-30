@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
 from reexist.afterlife.demand.models import DemandObservation, DemandSignalKind
 from reexist.intelligence.github import GitHubIssue, GitHubPullRequest, issue_to_evidence
-from reexist.models import ClaimEpistemicStatus, EvidenceReliability
+from reexist.models import ClaimEpistemicStatus, EvidenceReliability, utc_now
+from reexist.models.evidence import CURRENT_DEMAND_WINDOW
 
 _BOT_AUTHORS = ("[bot]", "dependabot", "renovate", "github-actions")
 
@@ -65,6 +67,14 @@ def analyze_community_demand(
 ) -> list[DemandObservation]:
     """Extract non-bot community demand signals from bounded issues and pull requests."""
     observations: list[DemandObservation] = []
+    now = utc_now()
+
+    def historical(item: GitHubIssue | GitHubPullRequest) -> bool:
+        return (
+            item.state.casefold() != "open"
+            or item.closed_at is not None
+            or not timedelta(0) <= now - item.updated_at <= CURRENT_DEMAND_WINDOW
+        )
 
     for issue in issues or []:
         author = issue.user.login if issue.user else None
@@ -89,6 +99,7 @@ def analyze_community_demand(
                 source_url=issue.html_url,
                 author_login=author,
                 observed_at=issue.updated_at,
+                historical_only=historical(issue),
                 evidence_record=ev,
             )
         )
@@ -111,6 +122,7 @@ def analyze_community_demand(
                 source_url=pr.html_url,
                 author_login=author,
                 observed_at=pr.updated_at,
+                historical_only=historical(pr) or pr.merged_at is not None,
             )
         )
 

@@ -16,7 +16,7 @@ from reexist.intelligence.github import (
     issue_to_evidence,
     repository_to_evidence,
 )
-from reexist.models import EvidenceRecord, ReexistBaseModel
+from reexist.models import EvidenceRecord, EvidenceReliability, ReexistBaseModel, SourceType
 
 
 class TimelineEventKind(StrEnum):
@@ -107,12 +107,26 @@ def build_repository_timeline(
 
     for rel in (releases or [])[:10]:
         ts = rel.published_at or rel.created_at
+        title = f"Release {rel.tag_name}" + (f": {rel.name}" if rel.name else "")
+        date_kind = "published" if rel.published_at else "created"
+        evidence.append(
+            EvidenceRecord(
+                evidence_id=f"gh-release-{rel.id}",
+                investigation_id=investigation_id,
+                source_type=SourceType.GITHUB_REPO,
+                source_url=rel.html_url,
+                published_at=rel.published_at,
+                claim=f"{title[:300]} ({date_kind} {ts.date().isoformat()})",
+                extract=f"{title[:300]} | {date_kind}={ts.isoformat()}",
+                reliability=EvidenceReliability.HIGH,
+            )
+        )
         events.append(
             TimelineEvent(
                 timestamp=ts,
                 kind=TimelineEventKind.RELEASE,
-                title=f"Release {rel.tag_name}" + (f": {rel.name}" if rel.name else ""),
-                resource_id=rel.tag_name,
+                title=title[:300],
+                resource_id=rel.tag_name[:128],
                 source_url=rel.html_url,
                 actor=rel.author.login if rel.author else None,
             )

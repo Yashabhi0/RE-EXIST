@@ -39,10 +39,11 @@ def to_shared_investigation_result(
                     AlternativeSolution(
                         name=fork.full_name,
                         url=fork.html_url,
-                        maintenance_status=MaintenanceStatus.ACTIVE
+                        maintenance_status=fork.maintenance_status
                         if fork.classification == ForkClassification.EXPLICIT_SUCCESSOR
                         else MaintenanceStatus.LOW_ACTIVITY,
                         summary=fork.rationale,
+                        evidence_refs=fork.evidence_refs,
                     )
                 )
 
@@ -112,6 +113,14 @@ def to_shared_investigation_result(
         alternatives=alternatives,
         risks=risks,
         evidence=evidence,
+        historical_demand_ids=sorted(
+            {
+                evidence_id
+                for report in output.candidate_reports
+                if report.demand
+                for evidence_id in report.demand.historical_evidence_ids
+            }
+        ),
         unknowns=list(output.unknowns),
         errors=list(output.errors),
         partial_info=partial_info,

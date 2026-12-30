@@ -1,5 +1,7 @@
 """Integration tests for SurvivingDemandService."""
 
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 
@@ -11,6 +13,7 @@ from reexist.intelligence.pypi import PyPIClient
 @pytest.mark.integration
 async def test_surviving_demand_service_combines_github_and_verified_pypi() -> None:
     """Combines independent GitHub community signals with verified PyPI metadata."""
+    recent = (datetime.now(UTC) - timedelta(days=5)).isoformat()
 
     def gh_handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/repos/org/tool/issues":
@@ -25,7 +28,7 @@ async def test_surviving_demand_service_combines_github_and_verified_pypi() -> N
                         "html_url": "https://github.com/org/tool/issues/10",
                         "user": {"id": 10, "login": "alice"},
                         "created_at": "2025-01-01T00:00:00Z",
-                        "updated_at": "2025-01-02T00:00:00Z",
+                        "updated_at": recent,
                     },
                     {
                         "id": 2,
@@ -35,7 +38,7 @@ async def test_surviving_demand_service_combines_github_and_verified_pypi() -> N
                         "html_url": "https://github.com/org/tool/issues/11",
                         "user": {"id": 11, "login": "bob"},
                         "created_at": "2025-02-01T00:00:00Z",
-                        "updated_at": "2025-02-02T00:00:00Z",
+                        "updated_at": recent,
                     },
                 ],
             )

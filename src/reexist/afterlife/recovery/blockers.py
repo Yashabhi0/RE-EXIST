@@ -81,7 +81,7 @@ def detect_recovery_blockers(
                 is_hard_blocker=True,
             )
         )
-    elif archaeology.structure.total_files_in_tree == 0:
+    elif archaeology.inspection_complete and archaeology.structure.total_files_in_tree == 0:
         blockers.append(
             RecoveryBlocker(
                 category=BlockerCategory.MISSING_CRITICAL_SOURCE,

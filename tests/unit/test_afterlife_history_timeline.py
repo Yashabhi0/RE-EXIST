@@ -54,4 +54,6 @@ def test_build_repository_timeline_orders_events_and_preserves_provenance() -> N
     ]
     assert timeline.earliest_event_at == repo.created_at
     assert timeline.latest_event_at == release.published_at
-    assert len(timeline.evidence_records) == 2
+    assert len(timeline.evidence_records) == 3
+    assert timeline.evidence_records[-1].source_url == release.html_url
+    assert timeline.evidence_records[-1].published_at == release.published_at

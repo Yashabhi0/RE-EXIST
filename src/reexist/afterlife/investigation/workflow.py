@@ -29,6 +29,7 @@ from reexist.afterlife.discovery import (
 )
 from reexist.afterlife.dormancy import classify_dormancy, extract_maintenance_signals
 from reexist.afterlife.history import HistoricalArchaeologyService
+from reexist.afterlife.history.successors import verify_successor
 from reexist.afterlife.investigation.adapter import to_shared_investigation_result
 from reexist.afterlife.investigation.budget import (
     BudgetSnapshot,
@@ -48,6 +49,7 @@ from reexist.afterlife.investigation.models import (
 )
 from reexist.afterlife.licensing import assess_repository_license
 from reexist.afterlife.recovery import assess_recovery
+from reexist.discovery.preferences import exclusion
 from reexist.intelligence.depsdev import DepsDevClient
 from reexist.intelligence.github import (
     GitHubClient,
@@ -340,6 +342,7 @@ class AfterlifePipeline:
                 repo,
                 repository_name=full_name,
                 commits=commits,
+                releases=history.source_releases,
                 issues=issues,
                 pull_requests=prs,
                 readme_text=history.source_readme.decoded_text if history.source_readme else None,
@@ -386,9 +389,11 @@ class AfterlifePipeline:
             )
             cand_errors.extend(archaeology.errors)
             if not inspection_skipped:
+                if not archaeology.inspection_complete:
+                    incomplete_stages.append("static_inspection")
                 report_completion(
                     "archaeology",
-                    archaeology.partial_info.is_partial or bool(archaeology.errors),
+                    not archaeology.inspection_complete,
                     full_name,
                 )
             stage_evidence = [*history.evidence, *archaeology.evidence]
@@ -465,6 +470,21 @@ class AfterlifePipeline:
                 full_name,
             )
             report_stage("recovery", AfterlifeStageState.RUNNING, full_name)
+            successor_evidence: list[EvidenceRecord] = []
+            successors = history.successors
+            if successors.explicit_successor:
+                candidate_successor = successors.candidates[0]
+                if min(coordinator.remaining_requests, self._github.remaining_budget) >= 2 and not (
+                    request.preferences
+                    and exclusion(request.preferences, candidate_successor.full_name, "", [])[0]
+                ):
+                    successor_evidence = await verify_successor(
+                        self._github, candidate_successor, repo, investigation_id
+                    )
+                if successor_evidence:
+                    successors.has_maintained_fork = True
+                else:
+                    history.unknowns.append(candidate_successor.rationale)
             recovery = assess_recovery(
                 full_name,
                 dormancy=dormancy,
@@ -485,6 +505,7 @@ class AfterlifePipeline:
                 dep_health.evidence,
                 vuln_assessment.evidence,
                 lic_assessment.evidence,
+                successor_evidence,
             )
             provider_status = {
                 "github": AfterlifeProviderStatus.BUDGET_LIMITED
