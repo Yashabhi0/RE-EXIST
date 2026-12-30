@@ -13,6 +13,7 @@ from reexist.afterlife.history.lifecycle import (
 )
 from reexist.afterlife.history.successors import SuccessorAnalysis, analyze_forks_and_successors
 from reexist.afterlife.history.timeline import RepositoryTimeline, build_repository_timeline
+from reexist.discovery.preferences import DiscoveryPreferences
 from reexist.intelligence.github import (
     GitHubClient,
     GitHubClientError,
@@ -67,6 +68,7 @@ class HistoricalArchaeologyService:
         forks: list[GitHubFork] | None = None,
         readme: GitHubFileContent | None = None,
         issue_limit: int = 10,
+        preferences: DiscoveryPreferences | None = None,
     ) -> HistoricalAssessment:
         """Build a HistoricalAssessment, fetching missing inputs safely within budget."""
         completed_stages: list[str] = []
@@ -167,6 +169,7 @@ class HistoricalArchaeologyService:
             repository_name=full_name,
             forks=forks,
             explicit_successor=explicit_successor,
+            preferences=preferences,
         )
 
         unknowns.extend(lifecycle.unknowns)

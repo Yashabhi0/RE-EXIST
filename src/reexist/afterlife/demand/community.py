@@ -10,8 +10,6 @@ from reexist.intelligence.github import GitHubIssue, GitHubPullRequest, issue_to
 from reexist.models import ClaimEpistemicStatus, EvidenceReliability, utc_now
 from reexist.models.evidence import CURRENT_DEMAND_WINDOW
 
-_BOT_AUTHORS = ("[bot]", "dependabot", "renovate", "github-actions")
-
 _COMPATIBILITY_RE = re.compile(
     r"\b(python\s*3\.\d+|compatibility|support\s+for|broken\s+on|fails\s+on|"
     r"deprecated|upgrade\s+dependency|pydantic\s*v?2|windows\s+support)\b",
@@ -35,13 +33,6 @@ _FEATURE_RE = re.compile(
     r"\b(feature\s+request|would\s+be\s+great|please\s+add|enhancement)\b",
     re.IGNORECASE,
 )
-
-
-def _is_bot(login: str | None) -> bool:
-    if not login:
-        return False
-    lower = login.lower()
-    return any(bot in lower for bot in _BOT_AUTHORS)
 
 
 def _classify_text(text: str) -> DemandSignalKind | None:
@@ -86,7 +77,7 @@ def analyze_community_demand(
         if historical_only and historical_issue_ids is not None:
             historical_issue_ids.add(ev.evidence_id)
         author = issue.user.login if issue.user else None
-        if _is_bot(author):
+        if issue.user and issue.user.is_bot:
             continue
         blob = f"{issue.title}\n{issue.body or ''}"
         kind = _classify_text(blob)
@@ -108,8 +99,7 @@ def analyze_community_demand(
         )
 
     for pr in pull_requests or []:
-        author = pr.user.login if pr.user else None
-        if _is_bot(author):
+        if pr.user is None or pr.user.is_bot:
             continue
         blob = f"{pr.title}\n{pr.body or ''}"
         kind = _classify_text(blob)
@@ -123,9 +113,12 @@ def analyze_community_demand(
                 epistemic_status=ClaimEpistemicStatus.VERIFIED_OBSERVATION,
                 reliability=EvidenceReliability.MODERATE,
                 source_url=pr.html_url,
-                author_login=author,
+                author_login=pr.user.login,
                 observed_at=pr.updated_at,
                 historical_only=is_historical(pr, now) or pr.merged_at is not None,
+                evidence_record=issue_to_evidence(
+                    pr, repository=repository, investigation_id=investigation_id
+                ),
             )
         )
 

@@ -56,6 +56,30 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
         }
     ]
 
+    upstream = _make_gh_transport(
+        full_name="org/has-successor",
+        pushed_days_ago=500,
+        forks_payload=active_forks,
+        releases_payload=[
+            {
+                "id": 1,
+                "tag_name": "v1",
+                "body": "Project moved to succ/fork",
+                "created_at": (now - timedelta(days=500)).isoformat(),
+                "published_at": (now - timedelta(days=500)).isoformat(),
+                "html_url": "https://github.com/org/has-successor/releases/tag/v1",
+            }
+        ],
+    )
+    successor = _make_gh_transport(full_name="succ/fork", pushed_days_ago=2)
+
+    def verified_successor(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/repos/succ/fork":
+            return httpx.Response(200, json=dict(successor.handler(request).json(), id=99))
+        if request.url.path == "/repos/succ/fork/commits":
+            return successor.handler(request)
+        return upstream.handler(request)
+
     cases = [
         # 1. Active repository without unmet-need demand evidence: preserve.
         (
@@ -112,13 +136,15 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
         # 6. Maintained successor
         (
             "org/has-successor",
-            _make_gh_transport(
-                full_name="org/has-successor",
-                pushed_days_ago=500,
-                forks_payload=active_forks,
-            ),
+            httpx.MockTransport(verified_successor),
             MaintenanceStatus.POTENTIALLY_DORMANT,
             UnifiedVerdict.PASS,
+        ),
+        (
+            "org/fork-only",
+            _make_gh_transport(full_name="org/fork-only", forks_payload=active_forks),
+            MaintenanceStatus.POTENTIALLY_DORMANT,
+            UnifiedVerdict.INVESTIGATE,
         ),
         (
             "org/archived",
@@ -156,6 +182,9 @@ async def test_curated_afterlife_evaluation_dataset() -> None:
         rec = next(o.strategy for o in rep.recovery.strategy_options if o.recommended)
         assert rec == expected_verdict, f"{slug}: expected {expected_verdict}, got {rec}"
         assert rep.recovery.is_preliminary is True
+        if slug == "org/has-successor":
+            assert rep.history.successors.has_maintained_fork
+            assert rep.history.successors.candidates[0].evidence_refs
         assert rep.recovery.preliminary_rationale
         if slug == "org/active":
             assert "no independent unmet-need demand evidence" in (

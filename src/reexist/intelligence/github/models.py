@@ -79,6 +79,13 @@ class GitHubActor(GitHubApiModel):
     html_url: AnyHttpUrl | None = Field(default=None)
     type: str | None = Field(default=None)
 
+    @property
+    def is_bot(self) -> bool:
+        login = self.login.casefold()
+        return (self.type or "").casefold() == "bot" or any(
+            marker in login for marker in ("[bot]", "dependabot", "renovate", "github-actions")
+        )
+
 
 class GitHubLicenseSummary(GitHubApiModel):
     """License metadata embedded in repository or license payloads."""
@@ -214,6 +221,7 @@ class GitHubFork(GitHubApiModel):
     id: int = Field(ge=1)
     full_name: str = Field(min_length=3)
     owner_login: str = Field(min_length=1)
+    topics: list[str] | None = None
     html_url: AnyHttpUrl
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -313,8 +321,8 @@ class GitHubTree(GitHubApiModel):
 
     sha: str = Field(min_length=7)
     url: AnyHttpUrl | None = Field(default=None)
-    truncated: bool = Field(default=False)
-    entries: list[GitHubTreeEntry] = Field(default_factory=list, alias="tree")
+    truncated: bool | None = Field(default=None, strict=True)
+    entries: list[GitHubTreeEntry] = Field(alias="tree")
 
 
 class GitHubFileContent(GitHubApiModel):

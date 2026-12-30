@@ -23,7 +23,7 @@ class RepositoryStructure(ReexistBaseModel):
     manifest_paths: list[str] = Field(default_factory=list)
     vendored_or_generated_paths: list[str] = Field(default_factory=list)
     total_files_in_tree: int = Field(default=0, ge=0)
-    tree_truncated: bool = Field(default=False)
+    tree_truncated: bool | None = False
 
 
 def analyze_repository_structure(tree: GitHubTree) -> RepositoryStructure:

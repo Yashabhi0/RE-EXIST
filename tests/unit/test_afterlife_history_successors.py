@@ -53,7 +53,9 @@ def test_analyze_forks_distinguishes_unmodified_maintained_and_explicit_successo
         forks=[old_fork, active_fork],
         explicit_successor="org/tool-next",
     )
-    assert analysis.has_maintained_fork is True
+    # The newer fork is a verification candidate, not confirmed maintenance.
+    assert analysis.has_maintained_fork is False
+    assert all(item.maintenance_status == "unknown" for item in analysis.candidates)
     by_name = {c.full_name: c.classification for c in analysis.candidates}
     assert by_name["org/tool-next"] == ForkClassification.EXPLICIT_SUCCESSOR
     assert by_name["user1/tool"] == ForkClassification.UNMODIFIED_FORK
