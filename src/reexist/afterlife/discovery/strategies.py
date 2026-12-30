@@ -12,6 +12,7 @@ from reexist.afterlife.discovery.models import (
     SearchStrategy,
     SearchStrategyKind,
 )
+from reexist.discovery.context import research_query
 from reexist.models import utc_now
 
 _CONTROL_OR_OPERATOR_RE = re.compile(r"[\x00-\x1f\x7f\"`]+")
@@ -164,7 +165,13 @@ def build_search_strategies(request: DiscoveryRequest) -> list[SearchStrategy]:
         return []
 
     objective = request.search_objective or request.objective
-    raw_topic = request.domain or objective
+    # Linked research carries the original objective and the problem narrative
+    # separately. Its domain label may only be a generic display headline.
+    raw_topic = (
+        research_query(request.search_objective, request.objective)
+        if request.search_objective
+        else request.domain or objective
+    )
     sanitized_topic = sanitize_search_term(raw_topic)
     if not sanitized_topic:
         return []
@@ -370,6 +377,10 @@ def build_search_strategies(request: DiscoveryRequest) -> list[SearchStrategy]:
             ),
         )
 
+        # Linked strategies already lead with the objective. Only standalone
+        # domain searches need a separate objective-only variant.
+        if request.search_objective:
+            return strategies
         domain_tokens = {
             token.lower() for token in sanitize_search_term(request.domain or "").split()
         }

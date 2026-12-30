@@ -10,6 +10,7 @@ from reexist.beforelife.discovery.models import (
     DiscoveryStrategyKind,
     ProblemObservation,
 )
+from reexist.discovery.preferences import normalized
 from reexist.models import (
     ClaimEpistemicStatus,
     EvidenceRecord,
@@ -42,6 +43,19 @@ _CONSEQUENCE_CUES = (
     "incompatible",
     "drift",
 )
+
+
+def problem_sentence(body: str, terms: set[str]) -> str | None:
+    """Return the corroborating sentence from the bounded source extract."""
+    cleaned, _ = sanitize_untrusted_text(body, max_chars=2400)
+    for sentence in _SENTENCE_SPLIT_RE.split(cleaned):
+        words = normalized(sentence)
+        if terms.issubset(words.split()) and any(
+            cue not in terms and f" {cue} " in f" {words} "
+            for cue in _CONSEQUENCE_CUES + _WORKAROUND_CUES
+        ):
+            return sentence.strip()
+    return None
 
 
 def assess_reliability(candidate: DiscoveryCandidate) -> EvidenceReliability:

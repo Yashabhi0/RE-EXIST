@@ -18,7 +18,8 @@ from reexist.models import ClaimEpistemicStatus, ReexistBaseModel
 _PURPOSE_HEADING_RE = re.compile(r"^#{1,3}\s+.*$", re.MULTILINE)
 _DISCONTINUATION_LINE_RE = re.compile(
     r"([^\n.]*(?:no longer maintained|unmaintained|deprecated|discontinued|"
-    r"moved to|replaced by|superseded by|feature[- ]complete|maintenance[- ]only)[^\n.]*\.?)",
+    r"moved to|replaced by|superseded by|feature[- ]complete|maintenance[- ]only)"
+    r"(?:[^\n.]|\.(?=\S))*\.?)",
     re.IGNORECASE,
 )
 

@@ -10,6 +10,7 @@ from reexist.beforelife.clustering.deduplicator import (
     ObservationDeduplicator,
     normalize_tokens,
 )
+from reexist.beforelife.discovery.extractor import problem_sentence
 from reexist.beforelife.discovery.models import ProblemObservation
 from reexist.discovery.preferences import normalized
 from reexist.models import ProblemCluster, ReexistBaseModel
@@ -78,11 +79,16 @@ _STOPWORDS = frozenset(
 
 
 def query_alignment(objective: str, title: str, body: str) -> tuple[int, int]:
-    """Require title overlap. Body coverage can only break title ties."""
+    """Rank title overlap first, then additional body coverage."""
     tokens = set(normalized(objective).split())
     terms = tokens - _STOPWORDS or tokens
     hits = terms.intersection(normalized(title).split())
     if not hits:
+        # One term can be incidental. Require every meaningful term together
+        # with an independent problem cue for a body-only match.
+        meaningful = tokens - _STOPWORDS
+        if len(meaningful) >= 2 and problem_sentence(body, meaningful):
+            return (0, len(meaningful))
         return (0, 0)
     return len(hits), len((terms - hits).intersection(normalized(body).split()))
 
@@ -180,9 +186,13 @@ class ProblemClusterer:
                     "Multiple reports share an origin or author; independent count is lower."
                 )
 
+            terms = set(normalized(objective).split()) - _STOPWORDS
+            statement = problem_sentence(lead.problem_description, terms) if terms else None
             summary = (
-                f"{lead.title}. Synthesized from {len(members)} unique report(s) across "
-                f"{len(origins)} independent origin(s)."
+                f"Reported: {statement}"
+                if statement
+                else f"{len(members)} unique report(s) across {len(origins)} independent "
+                "origin(s). Specific problem details remain unverified."
             )
             cluster = ProblemCluster(
                 canonical_title=lead.title,

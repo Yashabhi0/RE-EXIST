@@ -39,6 +39,7 @@ from reexist.beforelife.gaps import CompetitiveGapAnalyzer
 from reexist.beforelife.intelligence import BeforelifeIntelligenceGateway
 from reexist.beforelife.mvp import MVPPlanner, MVPPlanningOutput
 from reexist.beforelife.solutions import SolutionDiscoveryService
+from reexist.discovery.context import research_query
 from reexist.intelligence.github import GitHubClient, GitHubConfig, GitHubDiscussionsClient
 from reexist.intelligence.pypi import PyPIClient, PyPIConfig
 from reexist.memory import InvestigationRepository
@@ -276,7 +277,7 @@ class BeforelifePipeline:
                     budget_exhausted = True
                 if batch.partial_info.is_partial:
                     incomplete_stages.extend(batch.partial_info.incomplete_stages)
-                # Stable ties retain discovery preference order. A body-only hit never qualifies.
+                # Stable ties retain discovery preference order.
                 quality = {
                     EvidenceReliability.HIGH: 3,
                     EvidenceReliability.MODERATE: 2,
@@ -286,7 +287,7 @@ class BeforelifePipeline:
                 seen = set()
                 for item in batch.candidates:
                     alignment = query_alignment(request.objective, item.title, item.raw_text)
-                    if not alignment[0] or item.candidate_id in seen:
+                    if not any(alignment) or item.candidate_id in seen:
                         continue
                     seen.add(item.candidate_id)
                     ranked.append((alignment, quality.get(assess_reliability(item), 0), item))
@@ -314,6 +315,7 @@ class BeforelifePipeline:
                 clusters = self._clusterer.cluster(observations, objective=request.objective)
                 completed_stages.append("problem_clustering")
                 primary = clusters[0]
+                topic = research_query(request.objective, primary.cluster.summary)
                 unknowns.extend(primary.uncertainties)
 
                 # BL-03: Demand Validation
@@ -324,7 +326,7 @@ class BeforelifePipeline:
                 if not budget_exhausted:
                     lang = request.languages[0] if request.languages else None
                     sol_res = await self._solution_discovery.discover(
-                        primary.cluster.canonical_title,
+                        topic,
                         investigation_id=inv_id,
                         preferences=request.preferences,
                         language=lang,
@@ -355,7 +357,7 @@ class BeforelifePipeline:
                 # BL-06: Adversarial Validation
                 if not budget_exhausted:
                     adversarial = await self._adversarial.validate(
-                        primary.cluster.canonical_title,
+                        topic,
                         investigation_id=inv_id,
                         demand=demand,
                         competitors=competitors,

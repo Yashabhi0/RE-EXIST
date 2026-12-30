@@ -38,7 +38,8 @@ def deduplicate_demand_observations(
         seen_content.add(content_key)
 
         is_independent = obs.is_independent
-        if obs.author_login:
+        # Historical reports must not consume a current author's independent slot.
+        if obs.author_login and not obs.historical_only:
             author_key = (obs.kind, obs.author_login.strip().lower())
             if author_key in seen_authors_by_kind:
                 is_independent = False

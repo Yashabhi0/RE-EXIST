@@ -2,13 +2,30 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
+from urllib.parse import urlsplit
 
 from pydantic import AnyHttpUrl, AwareDatetime, Field
 
-from reexist.intelligence.github import GitHubFork, GitHubRepository
-from reexist.models import ReexistBaseModel
+from reexist.afterlife.dormancy import classify_dormancy, extract_maintenance_signals
+from reexist.intelligence.github import (
+    GitHubClient,
+    GitHubClientError,
+    GitHubFork,
+    GitHubRepository,
+    commit_to_evidence,
+    repository_to_evidence,
+)
+from reexist.intelligence.github.models import parse_repo_slug
+from reexist.models import (
+    EvidenceRecord,
+    EvidenceReference,
+    MaintenanceStatus,
+    ReexistBaseModel,
+    utc_now,
+)
 
 
 class ForkClassification(StrEnum):
@@ -31,6 +48,8 @@ class ForkCandidate(ReexistBaseModel):
     stargazers_count: int = Field(default=0, ge=0)
     archived: bool = Field(default=False)
     rationale: str = Field(min_length=1, max_length=500)
+    maintenance_status: MaintenanceStatus = MaintenanceStatus.UNKNOWN
+    evidence_refs: list[EvidenceReference] = Field(default_factory=list)
 
 
 class SuccessorAnalysis(ReexistBaseModel):
@@ -41,6 +60,80 @@ class SuccessorAnalysis(ReexistBaseModel):
     has_maintained_fork: bool = Field(default=False)
     explicit_successor: str | None = Field(default=None)
     unknowns: list[str] = Field(default_factory=list)
+
+
+def _successor_slug(statement: str) -> str | None:
+    """Accept a GitHub repository link or slug, never the surrounding prose."""
+    target = re.split(
+        r"\b(?:moved to|replaced by|superseded by)\s+", statement, maxsplit=1, flags=re.I
+    )[-1]
+    target = re.sub(r"^\[[^\]]*\]\(", "", target.strip()).strip("`<")
+    if not target:
+        return None
+    target = target.split()[0].rstrip(".,;:!?)>`")
+    try:
+        if "://" in target:
+            url = urlsplit(target)
+            if url.scheme not in {"https", "http"} or url.netloc.casefold() != "github.com":
+                return None
+            target = url.path.removeprefix("/")
+        target = target.rstrip("/").removesuffix(".git")
+        owner, name = parse_repo_slug(target)
+    except ValueError:
+        return None
+    if len(target) > 300 or "." in owner:
+        return None
+    return f"{owner}/{name}"
+
+
+async def verify_successor(
+    client: GitHubClient,
+    candidate: ForkCandidate,
+    upstream: GitHubRepository,
+    investigation_id: str,
+) -> list[EvidenceRecord]:
+    """Require matching public metadata and recent meaningful commits for active status."""
+    slug = candidate.full_name
+    try:
+        repo = await client.get_repository(slug)
+        if (
+            repo.id == upstream.id
+            or repo.full_name.casefold() != slug.casefold()
+            or f"{repo.owner}/{repo.name}".casefold() != slug.casefold()
+            or repo.html_url.host != "github.com"
+            or (repo.html_url.path or "").strip("/").casefold() != slug.casefold()
+            or repo.archived
+            or repo.disabled
+            or client.remaining_budget <= 0
+        ):
+            return []
+        commits = await client.list_commits(slug, max_pages=1, max_items=10)
+    except (GitHubClientError, ValueError):
+        return []
+    now = utc_now()
+    commits = [
+        commit
+        for commit in commits
+        if (date := commit.authored_at or commit.committed_at) is not None and date <= now
+    ]
+    signals = extract_maintenance_signals(
+        repo, repository_name=slug, commits=commits, observed_at=now
+    )
+    if classify_dormancy(signals).status != MaintenanceStatus.ACTIVE:
+        return []
+    records = [repository_to_evidence(repo, investigation_id=investigation_id)]
+    records.extend(
+        commit_to_evidence(
+            c, repository=slug, ref=repo.default_branch, investigation_id=investigation_id
+        )
+        for c in commits
+    )
+    candidate.maintenance_status = MaintenanceStatus.ACTIVE
+    candidate.rationale = (
+        "Referenced successor with verified repository identity and recent commit activity."
+    )
+    candidate.evidence_refs = [record.to_reference() for record in records]
+    return records
 
 
 def analyze_forks_and_successors(
@@ -57,17 +150,19 @@ def analyze_forks_and_successors(
     unknowns: list[str] = []
 
     if explicit_successor:
-        url: AnyHttpUrl | None = None
-        if explicit_successor.startswith(("http://", "https://")):
-            url = AnyHttpUrl(explicit_successor)
-        elif "/" in explicit_successor:
-            url = AnyHttpUrl(f"https://github.com/{explicit_successor}")
+        explicit_successor = _successor_slug(explicit_successor)
+        if not explicit_successor or explicit_successor.casefold() == target_name.casefold():
+            unknowns.append(
+                "No distinct GitHub repository could be identified in the successor reference."
+            )
+            explicit_successor = None
+    if explicit_successor:
         candidates.append(
             ForkCandidate(
                 full_name=explicit_successor,
-                html_url=url,
+                html_url=AnyHttpUrl(f"https://github.com/{explicit_successor}"),
                 classification=ForkClassification.EXPLICIT_SUCCESSOR,
-                rationale="Explicitly referenced as successor in repository documentation.",
+                rationale="Referenced successor. Active maintenance is unverified.",
             )
         )
 
@@ -106,9 +201,7 @@ def analyze_forks_and_successors(
             )
 
     has_maintained = any(
-        c.classification
-        in {ForkClassification.POTENTIALLY_MAINTAINED_FORK, ForkClassification.EXPLICIT_SUCCESSOR}
-        for c in candidates
+        c.classification == ForkClassification.POTENTIALLY_MAINTAINED_FORK for c in candidates
     )
     return SuccessorAnalysis(
         repository=target_name,

@@ -170,6 +170,8 @@ class InvestigationResult(ReexistBaseModel):
     errors: list[InvestigationError] = Field(default_factory=list)
     partial_info: PartialResultInfo = Field(default_factory=PartialResultInfo)
     beforelife_assessment: OpportunityAssessment | None = Field(default=None)
+    # Keep historical reports traceable without re-counting them as current demand.
+    historical_demand_ids: list[str] = Field(default_factory=list, exclude_if=lambda ids: not ids)
     score_breakdown: ScoreBreakdown | None = Field(default=None)
     confidence_assessment: ConfidenceAssessment | None = Field(default=None)
     opportunity_verdict: OpportunityVerdict | None = Field(default=None)

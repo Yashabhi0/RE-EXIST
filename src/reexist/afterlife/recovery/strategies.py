@@ -20,6 +20,7 @@ def compare_recovery_strategies(
     blockers: list[RecoveryBlocker] | None = None,
     roadmap: list[ModernizationTask] | None = None,
     has_maintained_successor: bool = False,
+    inspection_complete: bool = True,
 ) -> list[RecoveryStrategyOption]:
     """Compare recovery strategy tradeoffs for consumption by the shared reasoning agent."""
     blocker_list = list(blockers or [])
@@ -45,6 +46,8 @@ def compare_recovery_strategies(
             if d_status == DemandStatus.DEMONSTRATED
             else UnifiedVerdict.PASS
         )
+    elif not inspection_complete:
+        recommended = UnifiedVerdict.INVESTIGATE
     elif m_status == MaintenanceStatus.STABLE_COMPLETE and not task_list:
         recommended = UnifiedVerdict.PRESERVE
     elif m_status == MaintenanceStatus.ACTIVE:

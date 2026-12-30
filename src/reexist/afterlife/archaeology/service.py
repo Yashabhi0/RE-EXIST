@@ -60,6 +60,17 @@ class TechnicalArchaeologyAssessment(ReexistBaseModel):
     errors: list[InvestigationError] = Field(default_factory=list)
     partial_info: PartialResultInfo = Field(default_factory=PartialResultInfo)
 
+    @property
+    def inspection_complete(self) -> bool:
+        """Whether the planned static scope was covered, not whether tests passed."""
+        return (
+            self.structure is not None
+            and not self.structure.tree_truncated
+            and not self.partial_info.is_partial
+            and not self.errors
+            and not self.unsupported_files
+        )
+
 
 class TechnicalArchaeologyService:
     """Executes bounded, read-only static archaeology via GitHubClient."""
@@ -244,7 +255,9 @@ class TechnicalArchaeologyService:
         )
         unknowns.append("Test suite and CI runtime execution were not performed (read-only mode).")
 
-        is_partial = bool(errors or tree.truncated or plan.skipped_paths or budget_limited)
+        is_partial = bool(
+            errors or tree.truncated or plan.skipped_paths or budget_limited or unsupported_files
+        )
         return TechnicalArchaeologyAssessment(
             repository=full_name,
             commit_sha=commit_sha,

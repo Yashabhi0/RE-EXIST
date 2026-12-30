@@ -44,6 +44,7 @@ class HistoricalAssessment(ReexistBaseModel):
     errors: list[InvestigationError] = Field(default_factory=list)
     partial_info: PartialResultInfo = Field(default_factory=PartialResultInfo)
     source_commits: list[GitHubCommit] | None = Field(default=None, exclude=True)
+    source_releases: list[GitHubRelease] | None = Field(default=None, exclude=True)
     source_issues: list[GitHubIssue] | None = Field(default=None, exclude=True)
     source_readme: GitHubFileContent | None = Field(default=None, exclude=True)
 
@@ -181,6 +182,7 @@ class HistoricalArchaeologyService:
             unknowns=unknowns,
             errors=errors,
             source_commits=commits,
+            source_releases=releases,
             source_issues=issues,
             source_readme=readme,
             partial_info=PartialResultInfo(

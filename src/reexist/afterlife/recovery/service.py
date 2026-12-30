@@ -49,12 +49,14 @@ def assess_recovery(
         history=history,
     )
     has_successor = bool(history and history.successors.has_maintained_fork)
+    inspection_complete = archaeology is not None and archaeology.inspection_complete
     strategies = compare_recovery_strategies(
         dormancy=dormancy,
         demand=demand,
         blockers=blockers,
         roadmap=roadmap,
         has_maintained_successor=has_successor,
+        inspection_complete=inspection_complete,
     )
 
     hard_blockers = [b for b in blockers if b.is_hard_blocker]
@@ -66,7 +68,7 @@ def assess_recovery(
         for b in hard_blockers
     ):
         feasibility = FeasibilityStatus.INFEASIBLE
-    elif hard_blockers:
+    elif hard_blockers or not inspection_complete:
         feasibility = FeasibilityStatus.UNKNOWN
     elif roadmap or blockers:
         feasibility = FeasibilityStatus.CONDITIONALLY_FEASIBLE
@@ -92,6 +94,8 @@ def assess_recovery(
             is_lic_compat = None
 
     unknowns: list[str] = []
+    if not inspection_complete:
+        unknowns.append("Static inspection is incomplete. Verify remaining scope before recovery.")
     for source_unknowns in (
         dormancy.unknowns if dormancy else [],
         history.unknowns if history else [],
@@ -130,7 +134,9 @@ def assess_recovery(
                 evidence.append(ev)
 
     effort: str | None = None
-    if len(roadmap) == 0 and feasibility == FeasibilityStatus.FEASIBLE:
+    if not inspection_complete:
+        effort = None
+    elif len(roadmap) == 0 and feasibility == FeasibilityStatus.FEASIBLE:
         effort = "minimal (< 1 day)"
     elif len(roadmap) <= 2:
         effort = "small (1-5 days, provisional estimate)"

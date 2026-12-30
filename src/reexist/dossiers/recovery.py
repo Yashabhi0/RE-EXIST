@@ -47,12 +47,14 @@ def _sections(report: AfterlifeCandidateReport) -> list[DossierSection]:
                 DossierFinding(
                     label=item.full_name,
                     detail=f"{item.classification.value.replace('_', ' ')}. {item.rationale}",
+                    evidence_refs=item.evidence_refs,
                 )
                 for item in history.successors.candidates
             ],
         )
     if report.demand is not None:
         demand = report.demand
+        historical = demand.historical_evidence_ids
         include(
             "Surviving demand",
             [
@@ -60,7 +62,14 @@ def _sections(report: AfterlifeCandidateReport) -> list[DossierSection]:
                     label="Independent signals", detail=str(demand.independent_signal_count)
                 ),
                 DossierFinding(label="Negative signals", detail=str(demand.negative_signal_count)),
-                *_sourced_findings("Demand evidence", demand.evidence),
+                *_sourced_findings(
+                    "Demand evidence",
+                    [e for e in demand.evidence if e.evidence_id not in historical],
+                ),
+                *_sourced_findings(
+                    "Historical interest",
+                    [e for e in demand.evidence if e.evidence_id in historical],
+                ),
                 *(
                     DossierFinding(label="Contradiction", detail=item)
                     for item in demand.contradictions
