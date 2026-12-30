@@ -162,10 +162,16 @@ def extract_maintenance_signals(
             days_since_commit = _days_between(max(ref_dates), now)
 
     days_since_release: int | None = None
-    total_releases: int | None = len(releases) if releases is not None else None
-    if releases:
-        release_dates = [rel.published_at or rel.created_at for rel in releases]
-        days_since_release = _days_between(max(release_dates), now)
+    total_releases: int | None = None
+    if releases is not None:
+        release_dates = [
+            date
+            for rel in releases
+            if (date := rel.confirmed_publication) is not None and date <= now
+        ]
+        total_releases = len(release_dates)
+        if release_dates:
+            days_since_release = _days_between(max(release_dates), now)
 
     maintainer_responses_180d = 0
     owner_login = repo.owner.lower() if repo is not None else ""

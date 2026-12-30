@@ -105,8 +105,10 @@ class SurvivingDemandService:
                 incomplete_stages.append("github_pull_requests")
                 errors.append(to_investigation_error(exc, component="afterlife.demand.prs"))
 
+        historical_issue_ids: set[str] = set()
         observations.extend(
             analyze_community_demand(
+                historical_issue_ids=historical_issue_ids,
                 repository=full_name,
                 investigation_id=investigation_id,
                 issues=issues,
@@ -248,6 +250,7 @@ class SurvivingDemandService:
             status=status,
             confidence=confidence,
             observations=deduped,
+            historical_issue_ids=sorted(historical_issue_ids),
             independent_signal_count=independent_pos,
             negative_signal_count=negative_count,
             contradictions=contradictions,

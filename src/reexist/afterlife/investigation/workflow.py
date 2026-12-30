@@ -14,6 +14,7 @@ from reexist.afterlife.archaeology import (
     TechnicalArchaeologyService,
 )
 from reexist.afterlife.demand import SurvivingDemandService, WebResearchDemandProvider
+from reexist.afterlife.demand.community import is_historical
 from reexist.afterlife.dependencies import (
     DependencyHealthAssessment,
     VulnerabilityAssessment,
@@ -56,6 +57,7 @@ from reexist.intelligence.github import (
     GitHubClientError,
     GitHubLicenseInfo,
     GitHubNotFoundError,
+    issue_to_evidence,
     to_investigation_error,
 )
 from reexist.intelligence.osv import OSVClient
@@ -274,6 +276,7 @@ class AfterlifePipeline:
 
         report_completion("discovery", discovery_res.partial_info.is_partial or bool(all_errors))
         reports: list[AfterlifeCandidateReport] = []
+        pending_historical_ids: set[str] = set()
 
         def checkpoint(
             *, evidence_so_far: list[EvidenceRecord] | None = None, stage: str | None = None
@@ -294,6 +297,9 @@ class AfterlifePipeline:
                     diagnostics=self._diagnostics(coordinator),
                     discovery_provider_status=AfterlifeProviderStatus.QUERIED,
                     candidate_reports=reports,
+                    checkpoint_historical_ids=sorted(
+                        e.evidence_id for e in evidence if e.evidence_id in pending_historical_ids
+                    ),
                     evidence=evidence,
                     errors=all_errors,
                     unknowns=all_unknowns,
@@ -326,6 +332,14 @@ class AfterlifePipeline:
                 issue_limit=20,
             )
             cand_errors.extend(history.errors)
+            observed_at = utc_now()
+            pending_historical_ids = {
+                issue_to_evidence(
+                    issue, repository=full_name, investigation_id=investigation_id
+                ).evidence_id
+                for issue in history.source_issues or []
+                if is_historical(issue, observed_at)
+            }
             checkpoint(evidence_so_far=history.evidence, stage="historical_archaeology")
             commits = history.source_commits
             issues = history.source_issues
@@ -418,6 +432,7 @@ class AfterlifePipeline:
                 "demand", demand.partial_info.is_partial or bool(demand.errors), full_name
             )
             stage_evidence.extend(demand.evidence)
+            pending_historical_ids = demand.historical_evidence_ids
             checkpoint(evidence_so_far=stage_evidence, stage="surviving_demand")
 
             report_stage("dependencies_and_security", AfterlifeStageState.RUNNING, full_name)
@@ -474,14 +489,19 @@ class AfterlifePipeline:
             successors = history.successors
             if successors.explicit_successor:
                 candidate_successor = successors.candidates[0]
-                if min(coordinator.remaining_requests, self._github.remaining_budget) >= 2 and not (
-                    request.preferences
-                    and exclusion(request.preferences, candidate_successor.full_name, "", [])[0]
-                ):
-                    successor_evidence = await verify_successor(
-                        self._github, candidate_successor, repo, investigation_id
+                preferences = request.preferences
+                verified: list[EvidenceRecord] | None = []
+                if preferences and exclusion(preferences, candidate_successor.full_name, "", [])[0]:
+                    verified = None
+                elif min(coordinator.remaining_requests, self._github.remaining_budget) >= 2:
+                    verified = await verify_successor(
+                        self._github, candidate_successor, repo, investigation_id, preferences
                     )
-                if successor_evidence:
+                if verified is None:
+                    successors.candidates.remove(candidate_successor)
+                    successors.explicit_successor = None
+                elif verified:
+                    successor_evidence = verified
                     successors.has_maintained_fork = True
                 else:
                     history.unknowns.append(candidate_successor.rationale)
@@ -568,6 +588,7 @@ class AfterlifePipeline:
                     provider_status=provider_status,
                 )
             )
+            pending_historical_ids.clear()
             checkpoint()
 
         if reports:

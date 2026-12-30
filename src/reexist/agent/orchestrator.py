@@ -531,6 +531,13 @@ class AgentOrchestrator:
 
         merged_started_at = min(bl_result.started_at, al_result.started_at)
         evidence, evidence_unknowns = reconcile_evidence(r.evidence for r in results.values())
+        historical_ids: set[str] = set()
+        for source in results.values():
+            historical_ids.update(
+                set(source.historical_demand_ids).intersection(
+                    e.evidence_id for e in source.evidence
+                )
+            )
         verdict = bl_result.verdict or al_result.verdict
         if verdict is None and status is InvestigationStatus.COMPLETED:
             verdict = UnifiedVerdict.INVESTIGATE
@@ -551,6 +558,9 @@ class AgentOrchestrator:
                 bl_result.confidence, al_result.confidence, key=_CONFIDENCE_ORDER.__getitem__
             ),
             evidence=evidence,
+            historical_demand_ids=sorted(
+                item.evidence_id for item in evidence if item.evidence_id in historical_ids
+            ),
             errors=errors,
             unknowns=[*bl_result.unknowns, *al_result.unknowns, *evidence_unknowns],
             risks=[*bl_result.risks, *al_result.risks],

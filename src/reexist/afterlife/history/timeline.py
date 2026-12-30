@@ -106,16 +106,18 @@ def build_repository_timeline(
         )
 
     for rel in (releases or [])[:10]:
-        ts = rel.published_at or rel.created_at
-        title = f"Release {rel.tag_name}" + (f": {rel.name}" if rel.name else "")
-        date_kind = "published" if rel.published_at else "created"
+        published = rel.confirmed_publication
+        ts = published or rel.created_at
+        label = "Release" if published else "Draft" if rel.draft else "Publication unverified"
+        title = f"{label} {rel.tag_name}" + (f": {rel.name}" if rel.name else "")
+        date_kind = "published" if published else "created"
         evidence.append(
             EvidenceRecord(
                 evidence_id=f"gh-release-{rel.id}",
                 investigation_id=investigation_id,
                 source_type=SourceType.GITHUB_REPO,
                 source_url=rel.html_url,
-                published_at=rel.published_at,
+                published_at=published,
                 claim=f"{title[:300]} ({date_kind} {ts.date().isoformat()})",
                 extract=f"{title[:300]} | {date_kind}={ts.isoformat()}",
                 reliability=EvidenceReliability.HIGH,

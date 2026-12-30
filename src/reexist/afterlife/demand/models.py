@@ -65,6 +65,7 @@ class DemandAssessment(ReexistBaseModel):
     status: DemandStatus
     confidence: ConfidenceLevel
     observations: list[DemandObservation] = Field(default_factory=list)
+    historical_issue_ids: list[str] = Field(default_factory=list)
     independent_signal_count: int = Field(default=0, ge=0)
     negative_signal_count: int = Field(default=0, ge=0)
     contradictions: list[str] = Field(default_factory=list)
@@ -75,7 +76,8 @@ class DemandAssessment(ReexistBaseModel):
 
     @property
     def historical_evidence_ids(self) -> set[str]:
-        return {
+        # Older assessments only recorded eligibility on classified observations.
+        return set(self.historical_issue_ids) | {
             obs.evidence_record.evidence_id
             for obs in self.observations
             if obs.historical_only and obs.evidence_record
