@@ -129,6 +129,7 @@ class OpportunityDossier(ReexistBaseModel):
     status: InvestigationStatus
     objective: str | None = None
     target_repository: str | None = None
+    pr_repositories: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     executive_summary: str = Field(min_length=1)
     started_at: AwareDatetime
     completed_at: AwareDatetime | None = None

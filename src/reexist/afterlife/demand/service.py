@@ -113,8 +113,12 @@ class SurvivingDemandService:
                 investigation_id=investigation_id,
                 issues=issues,
                 pull_requests=pull_requests,
+                quarantined_notes=unknowns,
             )
         )
+
+        if any(note.startswith("Rejected PR") for note in unknowns):
+            incomplete_stages.append("github_pull_request_attribution")
 
         if self._pypi is not None and pypi_package:
             try:
@@ -216,7 +220,9 @@ class SurvivingDemandService:
             1 for obs in current if obs.is_independent and obs.kind in positive_kinds
         )
         negative_count = sum(
-            1 for obs in current if obs.kind == DemandSignalKind.DECLINING_RELEVANCE
+            1
+            for obs in current
+            if obs.is_independent and obs.kind == DemandSignalKind.DECLINING_RELEVANCE
         )
 
         contradictions: list[str] = []

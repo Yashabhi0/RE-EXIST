@@ -558,6 +558,7 @@ class AgentOrchestrator:
                 bl_result.confidence, al_result.confidence, key=_CONFIDENCE_ORDER.__getitem__
             ),
             evidence=evidence,
+            pr_repositories=al_result.pr_repositories,
             historical_demand_ids=sorted(
                 item.evidence_id for item in evidence if item.evidence_id in historical_ids
             ),

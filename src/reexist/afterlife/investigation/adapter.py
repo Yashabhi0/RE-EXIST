@@ -110,6 +110,11 @@ def to_shared_investigation_result(
         alternatives=alternatives,
         risks=risks,
         evidence=evidence,
+        pr_repositories={
+            item.evidence_id: item.metadata.community_or_repo
+            for item in evidence
+            if item.source_type == "github_pr" and item.metadata and item.metadata.community_or_repo
+        },
         historical_demand_ids=sorted(
             set(output.checkpoint_historical_ids)
             | {

@@ -69,6 +69,7 @@ class HistoricalArchaeologyService:
         readme: GitHubFileContent | None = None,
         issue_limit: int = 10,
         preferences: DiscoveryPreferences | None = None,
+        rejected: dict[str, str] | None = None,
     ) -> HistoricalAssessment:
         """Build a HistoricalAssessment, fetching missing inputs safely within budget."""
         completed_stages: list[str] = []
@@ -170,6 +171,7 @@ class HistoricalArchaeologyService:
             forks=forks,
             explicit_successor=explicit_successor,
             preferences=preferences,
+            rejected=rejected,
         )
 
         unknowns.extend(lifecycle.unknowns)

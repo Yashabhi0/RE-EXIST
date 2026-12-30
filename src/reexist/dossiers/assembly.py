@@ -142,6 +142,7 @@ def assemble_dossier(
         status=result.status,
         objective=objective,
         target_repository=target_repository,
+        pr_repositories=result.pr_repositories,
         executive_summary=result.summary,
         started_at=result.started_at,
         completed_at=result.completed_at,

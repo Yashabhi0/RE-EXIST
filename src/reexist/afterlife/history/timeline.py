@@ -17,6 +17,7 @@ from reexist.intelligence.github import (
     repository_to_evidence,
 )
 from reexist.models import EvidenceRecord, EvidenceReliability, ReexistBaseModel, SourceType
+from reexist.models.evidence import matches_github_pr
 
 
 class TimelineEventKind(StrEnum):
@@ -165,7 +166,11 @@ def build_repository_timeline(
         )
 
     for pr in (pull_requests or [])[:10]:
-        if pr.merged_at is not None:
+        if (
+            pr.merged_at is not None
+            and pr.html_url
+            and matches_github_pr(pr.html_url, target_name, pr.number)
+        ):
             events.append(
                 TimelineEvent(
                     timestamp=pr.merged_at,

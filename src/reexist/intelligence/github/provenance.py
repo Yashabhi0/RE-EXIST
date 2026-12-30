@@ -48,6 +48,7 @@ from reexist.models import (
     SourceType,
     utc_now,
 )
+from reexist.models.evidence import matches_github_pr
 
 if TYPE_CHECKING:
     from reexist.intelligence.github.client import GitHubClient
@@ -216,6 +217,8 @@ def issue_to_evidence(
     """Create a traceable EvidenceRecord from a GitHub issue or pull request."""
     ts = retrieved_at or utc_now()
     if isinstance(issue, GitHubPullRequest):
+        if not issue.html_url or not matches_github_pr(issue.html_url, repository, issue.number):
+            raise ValueError("Unverified GitHub pull request attribution.")
         source_type = SourceType.GITHUB_PR
         evidence_id = f"gh-pr-{issue.id}"
         label = "PR"
